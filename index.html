@@ -1,0 +1,78 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cube timer</title>
+<style>
+body{font:16px/1.4 system-ui,sans-serif;max-width:420px;margin:auto;padding:12px;background:#fff;color:#111;text-align:center}
+#t{font:64px/1.2 monospace}
+#s{min-height:44px;margin:4px 0}
+canvas{width:100%;max-width:340px;border:1px solid #999;background:#eee;transform:scaleX(-1)}
+button{font:inherit;font-size:22px;width:100%;padding:16px;margin:10px 0;border:1px solid #555;background:#eee;color:#111;border-radius:4px}
+#h{font-family:monospace;white-space:pre-line}
+</style></head><body>
+<div id="t">0.00</div>
+<p id="s" aria-live="polite">Prop the phone up, then tap Start.</p>
+<canvas id="c" width="360" height="360" aria-label="Camera view"></canvas>
+<button id="b">Start</button>
+<p id="h"></p>
+<video id="v" playsinline muted style="position:absolute;width:1px;height:1px;opacity:0"></video>
+<script>
+const NAME={G:'green',R:'red',B:'blue',O:'orange',Y:'yellow',W:'white'},OPP={G:'B',B:'G',R:'O',O:'R'};
+function kind(r,g,b){const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,v=M/255,s=M?d/M:0;
+if(v<.3)return null;if(s<.22)return v>.55?'W':null;if(s<.45)return null;
+let h=M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;
+return h<11||h>320?'R':h<43?'O':h<75?'Y':h<175?'G':h<265?'B':null}
+// One cell: the colour of its rim, and whether its middle is a dark sticker
+function cell(px,w,x0,y0,size){const n={};let total=0,dark=0,mid=0;
+for(let i=0;i<30;i++)for(let j=0;j<30;j++){const u=(i+.5)/30,v=(j+.5)/30,e=Math.min(u,1-u,v,1-v),
+o=(Math.floor(y0+v*size)*w+Math.floor(x0+u*size))*4,r=px[o],g=px[o+1],b=px[o+2];
+if(e<.17){total++;const k=kind(r,g,b);if(k)n[k]=(n[k]||0)+1}else if(e>.32){mid++;if(Math.max(r,g,b)<120)dark++}}
+const best=Object.keys(n).sort((a,b)=>n[b]-n[a])[0];
+return best&&n[best]>total*.15&&dark>mid*.5?best:null}
+// Lift dim pictures so colours read the same in weak light
+function brighten(px){const n=new Array(256).fill(0);let total=0;for(let i=0;i<px.length;i+=64){n[Math.max(px[i],px[i+1],px[i+2])]++;total++}
+let top=255,seen=0;while(top>0&&(seen+=n[top])<total*.05)top--;const gain=Math.min(2,220/(top||1));
+if(gain>1.1)for(let i=0;i<px.length;i+=4){px[i]*=gain;px[i+1]*=gain;px[i+2]*=gain}}
+// Returns the colour if all 9 squares match, trying small shifts and sizes
+function solidFace(px,w){brighten(px);
+for(const scale of[.7,.62,.78,.54,.86,.46])for(const dx of[0,-.06,.06,-.12,.12,-.18,.18])for(const dy of[0,-.06,.06,-.12,.12,-.18,.18]){
+if(Math.abs(dx)>(1-scale)/2||Math.abs(dy)>(1-scale)/2)continue;
+const side=w*scale,x=(w-side)/2+dx*w,y=(w-side)/2+dy*w,s=side/3;let first=null,ok=true;
+for(let k=0;k<9&&ok;k++){const c=cell(px,w,x+(k%3)*s,y+Math.floor(k/3)*s,s);if(!c||(first&&c!==first))ok=false;first=first||c}
+if(ok)return first}return null}
+if(typeof document!=='undefined'){
+const $=i=>document.getElementById(i),t=$('t'),s=$('s'),b=$('b'),v=$('v'),c=$('c'),g=c.getContext('2d',{willReadFrequently:true});
+let state='idle',t0=0,seen=null,cand=null,side=null,lock=null,timers=[],last=0;
+function say(x){s.textContent=x;try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(x))}catch(e){}}
+const fmt=ms=>{const x=ms/1000;return x<60?x.toFixed(2):Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')};
+function load(){try{return JSON.parse(localStorage.getItem('times'))||[]}catch(e){return[]}}
+function history(){const a=load();if(!a.length){$('h').textContent='No solves yet.';return}
+let x='Best '+fmt(Math.min(...a));if(a.length>=5){const f=a.slice(-5).sort((p,q)=>p-q).slice(1,4);x+='   Average of 5: '+fmt((f[0]+f[1]+f[2])/3)}
+$('h').textContent=x+'\n\n'+a.slice(-5).reverse().map(fmt).join('\n')}
+function end(){state='idle';timers.forEach(clearTimeout);timers=[];cand=side=seen=null;b.textContent='Start';
+if(v.srcObject){v.srcObject.getTracks().forEach(x=>x.stop());v.srcObject=null}if(lock){lock.release().catch(()=>{});lock=null}}
+function finish(ms){const a=load(),best=a.length&&ms<Math.min(...a);a.push(ms);try{localStorage.setItem('times',JSON.stringify(a.slice(-200)))}catch(e){}
+end();t.textContent=fmt(ms);history();const m=Math.floor(ms/60000),sec=Math.round(ms%60000/1000);
+say('Solved in '+(m?m+' minutes ':'')+sec+' seconds.'+(best?' New best!':''))}
+b.onclick=async()=>{if(state!=='idle'){end();t.textContent='0.00';say('Cancelled.');return}
+state='opening';b.textContent='Cancel';t.textContent='0.00';s.textContent='Opening camera';
+try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
+if(state!=='opening'){st.getTracks().forEach(x=>x.stop());return}v.srcObject=st;await v.play()}
+catch(e){end();s.textContent='Camera blocked. Open this from an https link and allow the camera.';return}
+try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+state='ready';say('Get ready.');
+[3,2,1].forEach((n,i)=>timers.push(setTimeout(()=>say(String(n)),2000+i*1000)));
+timers.push(setTimeout(()=>{state='run';t0=performance.now();say('Go!')},5000))};
+function loop(now){requestAnimationFrame(loop);
+if(state==='run')t.textContent=fmt(now-t0);
+if(state==='idle'||!v.videoWidth||now-last<50)return;last=now;
+const n=Math.min(v.videoWidth,v.videoHeight);g.drawImage(v,(v.videoWidth-n)/2,(v.videoHeight-n)/2,n,n,0,0,360,360);
+const face=state==='run'&&now-t0>8000?solidFace(g.getImageData(0,0,360,360).data,360):null;
+g.strokeStyle=face?'#0a0':'#fff';g.lineWidth=3;g.strokeRect(54,54,252,252);
+if(cand&&now-cand.at>8000){cand=null;say('Not confirmed. Keep going.')}
+if(!face||!(face in OPP)){seen=null;return}
+if(!seen||seen.k!==face){seen={k:face,at:now,n:1};return}
+if(++seen.n<2)return;
+if(!cand){cand={k:face,at:seen.at};say('I see '+NAME[face]+'. Show the side next to it.')}
+else if(face!==cand.k&&face!==OPP[cand.k])finish(cand.at-t0)}
+history();requestAnimationFrame(loop);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script></body></html>
