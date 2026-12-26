@@ -51,7 +51,7 @@ function solidFace(list){for(const c of list){const like=s=>s.size>c.size*.55&&s
 const group=list.filter(s=>s.k===c.k&&like(s));if(group.length<6)continue;
 const xs=group.map(s=>s.x),ys=group.map(s=>s.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),m=c.size*.4;
 if(x1-x0<c.size*1.6||y1-y0<c.size*1.6)continue;
-if(list.some(s=>s.k!==c.k&&like(s)&&s.x>x0-m&&s.x<x1+m&&s.y>y0-m&&s.y<y1+m))continue;
+if(list.some(s=>s.k!==c.k&&s.x>x0-m&&s.x<x1+m&&s.y>y0-m&&s.y<y1+m))continue;
 return c.k}return null}
 if(typeof document!=='undefined'){
 const $=i=>document.getElementById(i),t=$('t'),s=$('s'),b=$('b'),v=$('v'),c=$('c'),g=c.getContext('2d');
