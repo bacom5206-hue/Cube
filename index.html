@@ -30,10 +30,10 @@ const half=q=>{const h=[];for(const x of q){while(h.length>1&&cross(h[h.length-2
 return half(p).concat(half(p.slice().reverse()))}
 const LETTER=' RYOGBW',CODE={R:1,Y:2,O:3,G:4,B:5,W:6};
 // Every sticker in view: a ring of one colour around a dark middle
-function findStickers(px,w){const n=w*w,col=new Uint8Array(n),lum=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[];
+function findStickers(px,w,cut=22){const n=w*w,col=new Uint8Array(n),lum=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[];
 for(let i=0,o=0;i<n;i++,o+=4){const r=px[o],g=px[o+1],b=px[o+2];lum[i]=r>g?(r>b?r:b):(g>b?g:b);col[i]=CODE[kind(r,g,b)]||0}
 // Cut at sharp brightness steps so touching stickers of one colour stay separate
-for(let i=w;i<n-w;i++){const a=lum[i+1]-lum[i-1],b=lum[i+w]-lum[i-w];if(a>22||a<-22||b>22||b<-22)seen[i]=1}
+for(let i=w;i<n-w;i++){const a=lum[i+1]-lum[i-1],b=lum[i+w]-lum[i-w];if(a>cut||a<-cut||b>cut||b<-cut)seen[i]=1}
 for(let i=0;i<n;i++){const k=col[i];if(!k||seen[i])continue;q[0]=i;seen[i]=1;let len=1,x0=w,x1=0,y0=w,y1=0;
 const add=d=>{if(!seen[d]&&col[d]===k){seen[d]=1;q[len++]=d}};
 for(let j=0;j<len;j++){const c=q[j],x=c%w,y=(c-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
@@ -45,13 +45,18 @@ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const o=((cy+dy*(bh>>3))*w+cx
 if(dark<5)continue;
 out.push({k:LETTER[k],x:cx,y:cy,size:Math.sqrt(bw*bh),shape:hull(Array.from(q.subarray(0,len),c=>[c%w,(c/w)|0]))})}
 return out}
-// A face counts as solid when a sticker has its 8 nearest neighbours around it, all one colour
-function solidFace(list){for(const c of list){const near=list.filter(s=>s!==c&&s.size>c.size*.6&&s.size<c.size*1.6&&Math.hypot(s.x-c.x,s.y-c.y)<c.size*2);
-if(near.length===8&&near.every(s=>s.k===c.k))return c.k}return null}
+// Solid face: at least 6 stickers of one colour, spread over 3 rows and 3 columns,
+// with no other colour among them (so a few missed stickers are fine)
+function solidFace(list){for(const c of list){const like=s=>s.size>c.size*.55&&s.size<c.size*1.8&&Math.hypot(s.x-c.x,s.y-c.y)<c.size*2.6;
+const group=list.filter(s=>s.k===c.k&&like(s));if(group.length<6)continue;
+const xs=group.map(s=>s.x),ys=group.map(s=>s.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),m=c.size*.4;
+if(x1-x0<c.size*1.6||y1-y0<c.size*1.6)continue;
+if(list.some(s=>s.k!==c.k&&like(s)&&s.x>x0-m&&s.x<x1+m&&s.y>y0-m&&s.y<y1+m))continue;
+return c.k}return null}
 if(typeof document!=='undefined'){
 const $=i=>document.getElementById(i),t=$('t'),s=$('s'),b=$('b'),v=$('v'),c=$('c'),g=c.getContext('2d');
 const sc=document.createElement('canvas');sc.width=sc.height=360;const sg=sc.getContext('2d',{willReadFrequently:true}),HEX={R:'#ff2020',O:'#ff9000',G:'#00d050',B:'#2080ff',Y:'#ffe000',W:'#ffffff'};
-let state='idle',t0=0,seen=null,cand=null,side=null,lock=null,timers=[],last=0;
+let flip=0,state='idle',t0=0,seen=null,cand=null,side=null,lock=null,timers=[],last=0;
 function say(x){s.textContent=x;try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(x))}catch(e){}}
 const fmt=ms=>{const x=ms/1000;return x<60?x.toFixed(2):Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')};
 function load(){try{return JSON.parse(localStorage.getItem('times'))||[]}catch(e){return[]}}
@@ -82,14 +87,17 @@ function loop(now){requestAnimationFrame(loop);
 if(state==='run')t.textContent=fmt(now-t0);
 if(state==='idle'||!v.videoWidth||v.currentTime===last)return;last=v.currentTime;
 const n=Math.min(v.videoWidth,v.videoHeight),sx=(v.videoWidth-n)/2,sy=(v.videoHeight-n)/2;
-sg.drawImage(v,sx,sy,n,n,0,0,360,360);const found=findStickers(brighten(sg.getImageData(0,0,360,360).data),360);
+sg.drawImage(v,sx,sy,n,n,0,0,360,360);const found=findStickers(brighten(sg.getImageData(0,0,360,360).data),360,[22,40][flip^=1]);
 g.drawImage(v,sx,sy,n,n,0,0,480,480);
 for(const f of found){g.beginPath();f.shape.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0]*4/3,p[1]*4/3));g.closePath();
 g.fillStyle=HEX[f.k]+'66';g.fill();g.lineWidth=6;g.strokeStyle='#000';g.stroke();g.lineWidth=3;g.strokeStyle=HEX[f.k];g.stroke()}
 const face=state==='run'&&now-t0>8000?solidFace(found):null;
 if(cand&&now-cand.at>8000){cand=null;say('Not confirmed. Keep going.')}
-if(!face||!(face in OPP)){seen=null;return}
-if(!seen||seen.k!==face){seen={k:face,at:now,n:1};return}
+if(state==='run'&&now-t0>8000&&!cand){const n={};found.forEach(f=>n[f.k]=(n[f.k]||0)+1);
+s.textContent='I see: '+(Object.keys(n).map(k=>n[k]+' '+NAME[k]).join(', ')||'no stickers')}
+if(!face||!(face in OPP)){if(seen&&now-seen.last>1200)seen=null;return}
+if(!seen||seen.k!==face){seen={k:face,at:now,last:now,n:1};return}
+seen.last=now;
 if(++seen.n<3)return;
 if(!cand){cand={k:face,at:seen.at};say('I see '+NAME[face]+'. Show the side next to it.')}
 else if(face!==cand.k&&face!==OPP[cand.k])finish(cand.at-t0)}
