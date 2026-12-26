@@ -13,13 +13,10 @@ button{font:inherit;font-size:22px;width:100%;padding:16px;margin:10px 0;border:
 <button id="b">Start</button>
 <video id="p" controls playsinline hidden style="width:100%;max-width:340px" aria-label="Replay of your last solve"></video>
 <p id="h"></p>
+<button id="d">Delete last time</button>
 <video id="v" playsinline muted style="position:absolute;width:1px;height:1px;opacity:0"></video>
 <script>
 const NAME={G:'green',R:'red',B:'blue',O:'orange',Y:'yellow',W:'white'},OPP={G:'B',B:'G',R:'O',O:'R'};
-function kind(r,g,b){const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,v=M/255,s=M?d/M:0;
-if(v<.3)return null;if(s<.22)return v>.55?'W':null;if(s<.45)return null;
-let h=M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;
-return h<11||h>320?'R':h<43?'O':h<75?'Y':h<175?'G':h<265?'B':null}
 // Lift dim pictures so colours read the same in weak light
 function brighten(px){const n=new Array(256).fill(0);let total=0;for(let i=0;i<px.length;i+=64){n[Math.max(px[i],px[i+1],px[i+2])]++;total++}
 let top=255,seen=0;while(top>0&&(seen+=n[top])<total*.05)top--;const gain=Math.min(2,220/(top||1));
@@ -42,7 +39,7 @@ for(let j=0;j<len;j++){const c=q[j],x=c%w,y=(c-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if
 const bw=x1-x0+1,bh=y1-y0+1;if(bw<7||bh<7||bw>w*.3||bh>w*.3||bw>bh*3.5||bh>bw*3.5||len<bw*bh*.3)continue;
 const hl=hull(Array.from(q.subarray(0,len),c=>[c%w,(c/w)|0])),cx=(x0+x1)/2,cy=(y0+y1)/2,cnt={};let tot=0;
 for(let e=0;e<hl.length;e++){const a=hl[e],b=hl[(e+1)%hl.length],st=Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1])/3|0);
-for(let u=0;u<st;u++){const X=a[0]+(b[0]-a[0])*u/st,Y=a[1]+(b[1]-a[1])*u/st,L=Math.hypot(X-cx,Y-cy)||1;const votes={};
+for(let u=0;u<st;u++){const X=a[0]+(b[0]-a[0])*u/st,Y=a[1]+(b[1]-a[1])*u/st,L=Math.hypot(X-cx,Y-cy)||1;
 for(const p of [3,5,7]){const x=Math.round(X+(X-cx)/L*p),y=Math.round(Y+(Y-cy)/L*p);if(x<0||y<0||x>=w||y>=w)continue;const k=ringK(px[(y*w+x)*4],px[(y*w+x)*4+1],px[(y*w+x)*4+2]);if(k){cnt[k]=(cnt[k]||0)+1;break}}tot++}}
 const best=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];if(!best||cnt[best]<tot*.5)continue;
 if(out.some(o=>Math.hypot(o.x-cx,o.y-cy)<Math.min(bw,bh)*.6))continue;
@@ -54,10 +51,10 @@ const grow=(g,left)=>{for(let i=0;i<g.length;i++)for(let j=left.length-1;j>=0;j-
 const left=list.filter(s=>s.k!=='W');let best=[];while(left.length){const g=grow([left.pop()],left);if(g.length>best.length)best=g}
 return best.length<2?[]:grow(best,list.filter(s=>s.k==='W'))}
 const findStickers=(px,w,T)=>onlyCube(findDarkRinged(px,w,T));
-// Solid face: at least 6 stickers of one colour, spread over 3 rows and 3 columns,
+// Solid face: at least 8 of the 9 stickers of one colour, spread over 3 rows and 3 columns,
 // with no other colour among them (so a few missed stickers are fine)
 function solidFace(list){for(const c of list){const like=s=>s.size>c.size*.55&&s.size<c.size*1.8&&Math.hypot(s.x-c.x,s.y-c.y)<c.size*2.6;
-const group=list.filter(s=>s.k===c.k&&like(s));if(group.length<6)continue;
+const group=list.filter(s=>s.k===c.k&&like(s));if(group.length<8)continue;
 const xs=group.map(s=>s.x),ys=group.map(s=>s.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
 if(x1-x0<c.size*1.6||y1-y0<c.size*1.6)continue;
 const o=hull(group.map(s=>[s.x,s.y])),inside=p=>o.every((a,i)=>{const q=o[(i+1)%o.length];return (q[0]-a[0])*(p.y-a[1])-(q[1]-a[1])*(p.x-a[0])>0});
@@ -66,9 +63,9 @@ return c.k}return null}
 if(typeof document!=='undefined'){
 const $=i=>document.getElementById(i),t=$('t'),s=$('s'),b=$('b'),v=$('v'),c=$('c'),g=c.getContext('2d');
 const sc=document.createElement('canvas');sc.width=sc.height=360;const sg=sc.getContext('2d',{willReadFrequently:true}),HEX={R:'#ff2020',O:'#ff9000',G:'#00d050',B:'#2080ff',Y:'#ffe000',W:'#ffffff'};
-let flip=0,state='idle',t0=0,seen=null,cand=null,side=null,lock=null,timers=[],last=0;
+let flip=0,state='idle',t0=0,seen=null,cand=null,lock=null,timers=[],last=0,run=0;
 function say(x){s.textContent=x;try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(x))}catch(e){}}
-const fmt=ms=>{const x=ms/1000;return x<60?x.toFixed(2):Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')};
+const fmt=ms=>{const x=Math.round(ms/10)/100;return x<60?x.toFixed(2):Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')};
 function load(){try{return JSON.parse(localStorage.getItem('times'))||[]}catch(e){return[]}}
 function history(){const a=load();if(!a.length){$('h').textContent='No solves yet.';return}
 const avg=n=>{if(a.length<n)return'-';const f=a.slice(-n).sort((p,q)=>p-q).slice(1,-1);return fmt(f.reduce((p,q)=>p+q)/f.length)};
@@ -80,16 +77,16 @@ function record(stream){try{const parts=[],r=new MediaRecorder(stream,{videoBits
 r.ondataavailable=e=>parts.push(e.data);
 r.onstop=()=>{const p=$('p');if(p.src)URL.revokeObjectURL(p.src);p.src=URL.createObjectURL(new Blob(parts,{type:r.mimeType}));p.hidden=false};
 r.start(1000);rec=r}catch(e){rec=null}}
-function end(){if(rec&&rec.state!=='inactive')rec.stop();rec=null;state='idle';timers.forEach(clearTimeout);timers=[];cand=side=seen=null;b.textContent='Start';
+function end(){if(rec&&rec.state!=='inactive')rec.stop();rec=null;state='idle';timers.forEach(clearTimeout);timers=[];cand=seen=null;b.textContent='Start';
 if(v.srcObject){v.srcObject.getTracks().forEach(x=>x.stop());v.srcObject=null}if(lock){lock.release().catch(()=>{});lock=null}}
 function finish(ms){const a=load(),best=a.length&&ms<Math.min(...a);a.push(ms);try{localStorage.setItem('times',JSON.stringify(a.slice(-200)))}catch(e){}
-end();t.textContent=fmt(ms);history();const m=Math.floor(ms/60000),sec=Math.round(ms%60000/1000);
+end();t.textContent=fmt(ms);history();const all=Math.round(ms/1000),m=Math.floor(all/60),sec=all%60;
 say('Solved in '+(m?m+' minutes ':'')+sec+' seconds.'+(best?' New best!':''))}
 b.onclick=async()=>{if(state!=='idle'){end();t.textContent='0.00';say('Cancelled.');return}
-state='opening';$('p').pause();$('p').hidden=true;b.textContent='Cancel';t.textContent='0.00';s.textContent='Opening camera';
+const id=++run;state='opening';$('p').pause();$('p').hidden=true;b.textContent='Cancel';t.textContent='0.00';s.textContent='Opening camera';
 try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720},frameRate:{ideal:60}}});
-if(state!=='opening'){st.getTracks().forEach(x=>x.stop());return}v.srcObject=st;await v.play()}
-catch(e){end();s.textContent='Camera blocked. Open this from an https link and allow the camera.';return}
+if(id!==run||state!=='opening'){st.getTracks().forEach(x=>x.stop());return}v.srcObject=st;await v.play()}
+catch(e){if(id!==run)return;end();s.textContent='Camera blocked. Open this from an https link and allow the camera.';return}
 try{lock=await navigator.wakeLock.request('screen')}catch(e){}
 state='ready';say('Get ready.');
 [3,2,1].forEach((n,i)=>timers.push(setTimeout(()=>say(String(n)),2000+i*1000)));
@@ -106,12 +103,16 @@ const face=state==='run'&&now-t0>8000?solidFace(found):null;
 if(cand&&now-cand.at>8000){cand=null;say('Not confirmed. Keep going.')}
 if(state==='run'&&now-t0>8000&&!cand){const n={};found.forEach(f=>n[f.k]=(n[f.k]||0)+1);
 s.textContent='I see: '+(Object.keys(n).map(k=>n[k]+' '+NAME[k]).join(', ')||'no stickers')}
-if(!face||!(face in OPP)){if(seen&&now-seen.last>1200)seen=null;return}
+if(!face||!(face in OPP)){if(seen&&now-seen.last>300)seen=null;return}
 if(!seen||seen.k!==face){seen={k:face,at:now,last:now,n:1};return}
 seen.last=now;
-if(++seen.n<3)return;
+if(++seen.n<5||now-seen.at<700)return;
 if(!cand){cand={k:face,at:seen.at};say('I see '+NAME[face]+'. Show the side next to it.')}
 else if(face!==cand.k&&face!==OPP[cand.k])finish(cand.at-t0)}
+// Backup stop: tap the timer. Delete removes a wrong time.
+t.onclick=()=>{if(state==='run')finish(performance.now()-t0)};
+let sure=0;$('d').onclick=()=>{if(Date.now()-sure>3000){sure=Date.now();$('d').textContent='Tap again to delete';setTimeout(()=>$('d').textContent='Delete last time',3000);return}
+sure=0;$('d').textContent='Delete last time';const a=load();a.pop();try{localStorage.setItem('times',JSON.stringify(a))}catch(e){}history()};
 history();requestAnimationFrame(loop);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
