@@ -35,6 +35,7 @@ const f=FACES.findIndex(([, ,c])=>c===seen[4]);if(f<0)return{lost:true};
 const score=c=>front(c,f).filter((k,i)=>seen[i]===k).length;
 if(score(cube)>=n-1)return{same:true};const a=Object.keys(MOVES).map(m=>[score(turn(cube,m)),m]).sort((p,q)=>q[0]-p[0]);
 return a[0][0]>=n-1&&a[0][0]>a[1][0]?{move:a[0][1]}:{lost:true}}
+let gridAnchor=[];
 function ringK(r,g,b){const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,s=M?d/M:0;
 if(s<.17)return M>155?'W':null;if(M<28)return null;
 let h=M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;
@@ -66,29 +67,37 @@ if(best.length>9){const avg=best.reduce((s,p)=>s+p.size,0)/best.length;
 best.sort((a,b)=>Math.abs(a.size-avg)-Math.abs(b.size-avg));best=best.slice(0,9)}
 return best}
 function read(px,w,tips=[]){const s=detectStickers(px,w).filter(p=>!tips.some(([x,y])=>Math.hypot(x-p.x,y-p.y)<p.size*.65));if(s.length<6)return{cells:[],stickers:s};
-const mx=s.reduce((a,p)=>a+p.x,0)/s.length,my=s.reduce((a,p)=>a+p.y,0)/s.length;
-const xx=s.reduce((a,p)=>a+(p.x-mx)**2,0),yy=s.reduce((a,p)=>a+(p.y-my)**2,0),xy=s.reduce((a,p)=>a+(p.x-mx)*(p.y-my),0);
-const a=Math.atan2(2*xy,xx-yy)/2,u=[Math.cos(a),Math.sin(a)],v=[-u[1],u[0]];
-let col=Math.abs(u[0])>=Math.abs(v[0])?u:v,row=col===u?v:u;
-if(col[0]<0)col=col.map(x=>-x);if(row[1]<0)row=row.map(x=>-x);
-const proj=(p,axis)=>p.x*axis[0]+p.y*axis[1];s.sort((p,q)=>proj(p,row)-proj(q,row));
-const cells=[];for(let r=0;r<3;r++){const line=s.slice(r*3,r*3+3).sort((p,q)=>proj(p,col)-proj(q,col));cells.push(...line.map(p=>p.k))}
-return{cells,stickers:s}}
+const pairs=[];for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){const dx=s[j].x-s[i].x,dy=s[j].y-s[i].y,len=Math.hypot(dx,dy);if(len)pairs.push({x:dx/len,y:dy/len,len})}
+pairs.sort((a,b)=>a.len-b.len);const edges=pairs.slice(0,12),first=edges[0];
+const second=edges.slice(1).reduce((best,p)=>Math.abs(p.x*first.x+p.y*first.y)<Math.abs(best.x*first.x+best.y*first.y)?p:best,edges[1]);
+const align=(p,axis)=>p.x*axis.x+p.y*axis.y<0?{x:-p.x,y:-p.y}:p;
+const average=(items,axis)=>{const v=items.map(p=>align(p,axis)).reduce((a,p)=>({x:a.x+p.x,y:a.y+p.y}),{x:0,y:0}),len=Math.hypot(v.x,v.y)||1;return{x:v.x/len,y:v.y/len}};
+const a=average(edges.filter(p=>Math.abs(p.x*first.x+p.y*first.y)>=Math.abs(p.x*second.x+p.y*second.y)),first);
+const b=average(edges.filter(p=>Math.abs(p.x*first.x+p.y*first.y)<Math.abs(p.x*second.x+p.y*second.y)),second);
+let col=a,row=b;
+if(gridAnchor.length===9){const pc={x:gridAnchor[2].x-gridAnchor[0].x,y:gridAnchor[2].y-gridAnchor[0].y},pr={x:gridAnchor[6].x-gridAnchor[0].x,y:gridAnchor[6].y-gridAnchor[0].y};
+if(Math.abs(a.x*pc.x+a.y*pc.y)+Math.abs(b.x*pr.x+b.y*pr.y)<Math.abs(b.x*pc.x+b.y*pc.y)+Math.abs(a.x*pr.x+a.y*pr.y)){col=b;row=a}
+if(col.x*pc.x+col.y*pc.y<0)col={x:-col.x,y:-col.y};if(row.x*pr.x+row.y*pr.y<0)row={x:-row.x,y:-row.y}}
+else{if(Math.abs(a.x)<Math.abs(b.x)){col=b;row=a}if(col.x<0)col={x:-col.x,y:-col.y};if(row.y<0)row={x:-row.x,y:-row.y}}
+const proj=(p,axis)=>p.x*axis.x+p.y*axis.y;s.sort((p,q)=>proj(p,row)-proj(q,row));
+const grid=[];for(let r=0;r<3;r++){const line=s.slice(r*3,r*3+3).sort((p,q)=>proj(p,col)-proj(q,col));grid.push(...line)}
+gridAnchor=grid.map(({x,y})=>({x,y}));
+return{cells:grid.map(p=>p.k),stickers:grid}}
 if(typeof document!=='undefined'){
 const $=i=>document.getElementById(i),cg=$('cam').getContext('2d',{willReadFrequently:true}),g=$('d3').getContext('2d'),v=$('v');
-let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.6,pitch=.5,t0=0,end=0,lost=0,busy=false,hands=null;
+let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.6,pitch=.5,t0=0,end=0,lost=0,busy=false,hands=null,lastSeen=[];
 const say=x=>$('s').textContent=x,show=(...a)=>['go','snap','ok','again'].forEach(i=>$(i).hidden=!a.includes(i));
-function ask(){mode='scan';shot=[];hold=0;$('ed').innerHTML='';show('snap');say('Side '+(face+1)+' of 6: '+FACES[face][3]+'. Show the whole face to the camera; no grid target needed.')}
+function ask(){mode='scan';shot=[];hold=0;lastSeen=[];gridAnchor=[];$('ed').innerHTML='';show('snap');say('Side '+(face+1)+' of 6: '+FACES[face][3]+'. Show the whole face to the camera; no grid target needed.')}
 function capture(c){shot=Array.from({length:9},(_,i)=>c[i]||'?');shot[4]=FACES[face][2];mode='check';show('ok','again');say('Grey squares are uncertain. Tap any wrong square to change it.');$('ed').innerHTML='';
 shot.forEach((k,i)=>{const b=document.createElement('button');b.style.background=HEX[k];b.setAttribute('aria-label',k);b.onclick=()=>{if(i===4)return;shot[i]=ORDER[(ORDER.indexOf(shot[i])+1)%6];b.style.background=HEX[shot[i]];b.setAttribute('aria-label',shot[i])};$('ed').appendChild(b)})}
 $('go').onclick=async()=>{try{if(!v.srcObject){v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',frameRate:{ideal:60},width:{ideal:720},height:{ideal:720}}});await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
 if(window.Hands&&!hands){hands=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:0});
 hands.onResults(r=>tips=(r.multiHandLandmarks||[]).flatMap(h=>[4,8,12,16,20].map(i=>[h[i].x*360,h[i].y*360])))}face=0;scans=[];ask()};
-$('snap').onclick=()=>capture(read(cg.getImageData(0,0,360,360).data,360,tips).cells);
+$('snap').onclick=()=>capture(lastSeen);
 $('again').onclick=ask;
 $('ok').onclick=()=>{if(shot.includes('?'))return say('Fix the grey squares first.');scans[face]=shot;if(++face<6)return ask();
 const all=scans.flat();if(ORDER.slice(0,6).some(c=>all.filter(k=>k===c).length!==9)){face=0;ask();return say('Each colour needs exactly 9. Scan again, starting with green.')}
-cube=build(scans);mode='live';$('ed').innerHTML='';show('go');say('Live. Keep white on top, point any face at the camera, and turn one layer at a time.')};
+cube=build(scans);mode='live';gridAnchor=[];$('ed').innerHTML='';show('go');say('Live. Keep white on top, point any face at the camera, and turn one layer at a time.')};
 const fmt=ms=>(ms/1000).toFixed(2),times=[];
 function stop(){if(!t0)return;end=performance.now()-t0;t0=0;times.push(end);$('t').textContent=fmt(end);$('timer').textContent='Start timer';
 const l=times.slice(-5).sort((a,b)=>a-b).slice(1,4);$('h').textContent='Best '+fmt(Math.min(...times))+(times.length>4?'  Ao5 '+fmt((l[0]+l[1]+l[2])/3):'')}
@@ -105,13 +114,14 @@ g.clearRect(0,0,360,330);for(const q of quads)for(const[pts,fill]of[[q.o,'#000']
 if(a===1)anim=null}
 function loop(now){requestAnimationFrame(loop);draw(now);if(t0)$('t').textContent=fmt(now-t0);if(!v.videoWidth)return;
 const n=Math.min(v.videoWidth,v.videoHeight);cg.drawImage(v,(v.videoWidth-n)/2,(v.videoHeight-n)/2,n,n,0,0,360,360);
-const detection=read(cg.getImageData(0,0,360,360).data,360,tips),seen=detection.cells;
+const detection=read(cg.getImageData(0,0,360,360).data,360,tips),seen=detection.cells;lastSeen=seen.slice();
 if(hands&&!busy){busy=true;hands.send({image:$('cam')}).catch(()=>{}).finally(()=>busy=false)}
 if(mode==='scan'){const key=seen.join(),known=seen.length===9&&seen.every(k=>'WYGBRO'.includes(k));hold=key===prev&&known&&seen[4]===FACES[face][2]?hold+1:0;prev=key;if(hold>30)capture(seen)}
 if(mode==='live'&&!anim){const r=match(cube,seen);if(r.move){hold=r.move===prev?hold+1:1;prev=r.move;
 if(hold>=6){anim={m:r.move,from:cube,at:now};cube=turn(cube,r.move);hold=0;say('Turned '+r.move);if(t0&&solved(cube))stop()}}else hold=0;
 if(!r.lost)lost=now;else if(now-lost>2000)say('I lost track. Show a full face to the camera, with white on top.')}
-cg.lineWidth=3;for(const q of detection.stickers){cg.beginPath();cg.arc(q.x,q.y,Math.max(5,q.size*.58),0,Math.PI*2);cg.strokeStyle=HEX[q.k];cg.stroke();cg.fillStyle=HEX[q.k];cg.fillRect(q.x-3,q.y-3,6,6)}
+cg.lineWidth=3;cg.font='bold 14px system-ui';cg.textAlign='center';cg.textBaseline='middle';
+detection.stickers.forEach((q,i)=>{cg.beginPath();cg.arc(q.x,q.y,Math.max(7,q.size*.58),0,Math.PI*2);cg.strokeStyle=HEX[q.k];cg.stroke();cg.fillStyle='#111';cg.fillText(String(i+1),q.x,q.y)});
 cg.fillStyle='#0ff';tips.forEach(([x,y])=>cg.fillRect(x-4,y-4,8,8))}
 requestAnimationFrame(loop)}
 </script></body></html>

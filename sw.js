@@ -1,4 +1,4 @@
-const N='cube-v13';
+const N='cube-v15';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(N).then(c=>c.addAll(['./','index.html','sw.js'])))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('cube-')&&x!==N).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 // Newest copy when online, saved copy when offline
