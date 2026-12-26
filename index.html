@@ -32,13 +32,29 @@ const solved=cube=>FACES.every(([n])=>new Set(cube.filter(q=>dot(q.n,n)===1).map
 function match(cube,seen){const n=seen.filter(Boolean).length;if(n<6)return{};const score=c=>front(c).filter((k,i)=>seen[i]===k).length;
 if(score(cube)>=n-1)return{same:true};const a=Object.keys(MOVES).map(m=>[score(turn(cube,m)),m]).sort((p,q)=>q[0]-p[0]);
 return a[0][0]>=n-1&&a[0][0]>a[1][0]?{move:a[0][1]}:{lost:true}}
-function colour(r,g,b){const M=Math.max(r,g,b),d=M-Math.min(r,g,b),s=M?d/M:0;if(s<.22)return M>140?'W':null;if(M<50)return null;
-let h=M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;const k=h<13||h>320?'R':h<43?'O':h<75?'Y':h<175?'G':h<265?'B':null;return s<(k==='B'?.26:.35)?null:k}
-// read the coloured rim of each grid cell, ignoring cells under a fingertip
-function read(px,w,tips){const g=w*.7/3,o=w*.15;return[...Array(9)].map((_,i)=>{const x0=o+g*(i%3),y0=o+g*(i/3|0);
-if(tips.some(([x,y])=>x>x0&&x<x0+g&&y>y0&&y<y0+g))return null;const n={};let tot=0;
-for(let a=.02;a<1;a+=.05)for(let b=.02;b<1;b+=.05){if(Math.max(Math.abs(a-.5),Math.abs(b-.5))<.36)continue;const j=((y0+b*g|0)*w+(x0+a*g|0))*4,k=colour(px[j],px[j+1],px[j+2]);tot++;if(k)n[k]=(n[k]||0)+1}
-const k=Object.keys(n).sort((a,b)=>n[b]-n[a])[0];return k&&n[k]>tot*.25?k:null})}
+function colour(r,g,b,levels){const lo=levels.lo,hi=levels.hi;
+r=Math.max(0,Math.min(255,(r-lo)*255/Math.max(1,hi-lo)));g=Math.max(0,Math.min(255,(g-lo)*255/Math.max(1,hi-lo)));b=Math.max(0,Math.min(255,(b-lo)*255/Math.max(1,hi-lo)));
+const M=Math.max(r,g,b),d=M-Math.min(r,g,b),s=M?d/M:0;
+if(M<18)return null;if(s<.18)return M>155?'W':null;
+let h=M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;
+const k=h<13||h>320?'R':h<43?'O':h<75?'Y':h<175?'G':h<265?'B':null;
+if(!k)return null;
+const blueCut=k==='B'?.18:.28;
+return s<blueCut||M<30?null:k}
+// Read most of each sticker, not only its border. Carbon-fibre weave is
+// averaged out by many samples, while highlights remain enough to identify hue.
+function read(px,w,tips){const values=[];
+for(let i=0;i<px.length;i+=64)values.push(Math.max(px[i],px[i+1],px[i+2]));
+values.sort((a,b)=>a-b);const lo=values[Math.floor(values.length*.04)]||0,hi=values[Math.floor(values.length*.96)]||255;
+const levels={lo:Math.max(0,lo-.08*(hi-lo)),hi:Math.min(255,hi)};
+const g=w*.7/3,o=w*.15;return[...Array(9)].map((_,i)=>{const x0=o+g*(i%3),y0=o+g*(i/3|0);
+if(tips.some(([x,y])=>x>x0&&x<x0+g&&y>y0&&y<y0+g))return null;
+const n={};let tot=0;
+for(let a=.12;a<.88;a+=.065)for(let b=.12;b<.88;b+=.065){const j=((y0+b*g|0)*w+(x0+a*g|0))*4;
+const r=px[j],G=px[j+1],B=px[j+2];if(Math.max(r,G,B)<lo*.35)continue;
+const k=colour(r,G,B,levels);tot++;if(k)n[k]=(n[k]||0)+1}
+const k=Object.keys(n).sort((a,b)=>{const da=n[a]/tot,db=n[b]/tot;return db-da||n[b]-n[a]})[0];
+return k&&n[k]>tot*.28?k:null})}
 if(typeof document!=='undefined'){
 const $=i=>document.getElementById(i),cg=$('cam').getContext('2d',{willReadFrequently:true}),g=$('d3').getContext('2d'),v=$('v');
 let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.6,pitch=.5,t0=0,end=0,lost=0,busy=false,hands=null;
