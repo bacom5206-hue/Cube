@@ -9,7 +9,7 @@ button{font:inherit;font-size:22px;width:100%;padding:16px;margin:10px 0;border:
 </style></head><body>
 <div id="t">0.00</div>
 <p id="s" aria-live="polite">Prop the phone up, then tap Start.</p>
-<canvas id="c" width="360" height="360" aria-label="Camera view"></canvas>
+<canvas id="c" width="480" height="480" aria-label="Camera view"></canvas>
 <button id="b">Start</button>
 <video id="p" controls playsinline hidden style="width:100%;max-width:340px" aria-label="Replay of your last solve"></video>
 <p id="h"></p>
@@ -20,26 +20,37 @@ function kind(r,g,b){const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,v=M/255,s=M
 if(v<.3)return null;if(s<.22)return v>.55?'W':null;if(s<.45)return null;
 let h=M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;
 return h<11||h>320?'R':h<43?'O':h<75?'Y':h<175?'G':h<265?'B':null}
-// One cell: the colour of its rim, and whether its middle is a dark sticker
-function cell(px,w,x0,y0,size){const n={};let total=0,dark=0,mid=0;
-for(let i=0;i<30;i++)for(let j=0;j<30;j++){const u=(i+.5)/30,v=(j+.5)/30,e=Math.min(u,1-u,v,1-v),
-o=(Math.floor(y0+v*size)*w+Math.floor(x0+u*size))*4,r=px[o],g=px[o+1],b=px[o+2];
-if(e<.17){total++;const k=kind(r,g,b);if(k)n[k]=(n[k]||0)+1}else if(e>.32){mid++;if(Math.max(r,g,b)<120)dark++}}
-const best=Object.keys(n).sort((a,b)=>n[b]-n[a])[0];
-return best&&n[best]>total*.15&&dark>mid*.5?best:null}
 // Lift dim pictures so colours read the same in weak light
 function brighten(px){const n=new Array(256).fill(0);let total=0;for(let i=0;i<px.length;i+=64){n[Math.max(px[i],px[i+1],px[i+2])]++;total++}
 let top=255,seen=0;while(top>0&&(seen+=n[top])<total*.05)top--;const gain=Math.min(2,220/(top||1));
-if(gain>1.1)for(let i=0;i<px.length;i+=4){px[i]*=gain;px[i+1]*=gain;px[i+2]*=gain}}
-// Returns the colour if all 9 squares match, trying small shifts and sizes
-function solidFace(px,w){brighten(px);
-for(const scale of[.7,.62,.78,.54,.86,.46])for(const dx of[0,-.06,.06,-.12,.12,-.18,.18])for(const dy of[0,-.06,.06,-.12,.12,-.18,.18]){
-if(Math.abs(dx)>(1-scale)/2||Math.abs(dy)>(1-scale)/2)continue;
-const side=w*scale,x=(w-side)/2+dx*w,y=(w-side)/2+dy*w,s=side/3;let first=null,ok=true;
-for(let k=0;k<9&&ok;k++){const c=cell(px,w,x+(k%3)*s,y+Math.floor(k/3)*s,s);if(!c||(first&&c!==first))ok=false;first=first||c}
-if(ok)return first}return null}
+if(gain>1.1)for(let i=0;i<px.length;i+=4){px[i]*=gain;px[i+1]*=gain;px[i+2]*=gain}return px}
+// Convex outline of a set of points
+function hull(p){p.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+const half=q=>{const h=[];for(const x of q){while(h.length>1&&cross(h[h.length-2],h[h.length-1],x)<=0)h.pop();h.push(x)}h.pop();return h};
+return half(p).concat(half(p.slice().reverse()))}
+const LETTER=' RYOGBW',CODE={R:1,Y:2,O:3,G:4,B:5,W:6};
+// Every sticker in view: a ring of one colour around a dark middle
+function findStickers(px,w){const n=w*w,col=new Uint8Array(n),lum=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[];
+for(let i=0,o=0;i<n;i++,o+=4){const r=px[o],g=px[o+1],b=px[o+2];lum[i]=r>g?(r>b?r:b):(g>b?g:b);col[i]=CODE[kind(r,g,b)]||0}
+// Cut at sharp brightness steps so touching stickers of one colour stay separate
+for(let i=w;i<n-w;i++){const a=lum[i+1]-lum[i-1],b=lum[i+w]-lum[i-w];if(a>22||a<-22||b>22||b<-22)seen[i]=1}
+for(let i=0;i<n;i++){const k=col[i];if(!k||seen[i])continue;q[0]=i;seen[i]=1;let len=1,x0=w,x1=0,y0=w,y1=0;
+const add=d=>{if(!seen[d]&&col[d]===k){seen[d]=1;q[len++]=d}};
+for(let j=0;j<len;j++){const c=q[j],x=c%w,y=(c-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+if(x>0)add(c-1);if(x<w-1)add(c+1);if(y>0)add(c-w);if(y<w-1)add(c+w)}
+const bw=x1-x0+1,bh=y1-y0+1,fill=len/(bw*bh);
+if(bw<9||bh<9||bw>w*.4||bh>w*.4||bw>bh*2.2||bh>bw*2.2||fill<.12||fill>.75)continue;
+const cx=(x0+x1)>>1,cy=(y0+y1)>>1;let dark=0;
+for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const o=((cy+dy*(bh>>3))*w+cx+dx*(bw>>3))*4;if(Math.max(px[o],px[o+1],px[o+2])<125)dark++}
+if(dark<5)continue;
+out.push({k:LETTER[k],x:cx,y:cy,size:Math.sqrt(bw*bh),shape:hull(Array.from(q.subarray(0,len),c=>[c%w,(c/w)|0]))})}
+return out}
+// A face counts as solid when a sticker has its 8 nearest neighbours around it, all one colour
+function solidFace(list){for(const c of list){const near=list.filter(s=>s!==c&&s.size>c.size*.6&&s.size<c.size*1.6&&Math.hypot(s.x-c.x,s.y-c.y)<c.size*2);
+if(near.length===8&&near.every(s=>s.k===c.k))return c.k}return null}
 if(typeof document!=='undefined'){
-const $=i=>document.getElementById(i),t=$('t'),s=$('s'),b=$('b'),v=$('v'),c=$('c'),g=c.getContext('2d',{willReadFrequently:true});
+const $=i=>document.getElementById(i),t=$('t'),s=$('s'),b=$('b'),v=$('v'),c=$('c'),g=c.getContext('2d');
+const sc=document.createElement('canvas');sc.width=sc.height=360;const sg=sc.getContext('2d',{willReadFrequently:true}),HEX={R:'#ff2020',O:'#ff9000',G:'#00d050',B:'#2080ff',Y:'#ffe000',W:'#ffffff'};
 let state='idle',t0=0,seen=null,cand=null,side=null,lock=null,timers=[],last=0;
 function say(x){s.textContent=x;try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(x))}catch(e){}}
 const fmt=ms=>{const x=ms/1000;return x<60?x.toFixed(2):Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')};
@@ -60,7 +71,7 @@ end();t.textContent=fmt(ms);history();const m=Math.floor(ms/60000),sec=Math.roun
 say('Solved in '+(m?m+' minutes ':'')+sec+' seconds.'+(best?' New best!':''))}
 b.onclick=async()=>{if(state!=='idle'){end();t.textContent='0.00';say('Cancelled.');return}
 state='opening';$('p').pause();$('p').hidden=true;b.textContent='Cancel';t.textContent='0.00';s.textContent='Opening camera';
-try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
+try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720},frameRate:{ideal:60}}});
 if(state!=='opening'){st.getTracks().forEach(x=>x.stop());return}v.srcObject=st;await v.play()}
 catch(e){end();s.textContent='Camera blocked. Open this from an https link and allow the camera.';return}
 try{lock=await navigator.wakeLock.request('screen')}catch(e){}
@@ -69,14 +80,17 @@ state='ready';say('Get ready.');
 timers.push(setTimeout(()=>{state='run';t0=performance.now();record(v.srcObject);say('Go!')},5000))};
 function loop(now){requestAnimationFrame(loop);
 if(state==='run')t.textContent=fmt(now-t0);
-if(state==='idle'||!v.videoWidth||now-last<50)return;last=now;
-const n=Math.min(v.videoWidth,v.videoHeight);g.drawImage(v,(v.videoWidth-n)/2,(v.videoHeight-n)/2,n,n,0,0,360,360);
-const face=state==='run'&&now-t0>8000?solidFace(g.getImageData(0,0,360,360).data,360):null;
-g.strokeStyle=face?'#0a0':'#fff';g.lineWidth=3;g.strokeRect(54,54,252,252);
+if(state==='idle'||!v.videoWidth||v.currentTime===last)return;last=v.currentTime;
+const n=Math.min(v.videoWidth,v.videoHeight),sx=(v.videoWidth-n)/2,sy=(v.videoHeight-n)/2;
+sg.drawImage(v,sx,sy,n,n,0,0,360,360);const found=findStickers(brighten(sg.getImageData(0,0,360,360).data),360);
+g.drawImage(v,sx,sy,n,n,0,0,480,480);
+for(const f of found){g.beginPath();f.shape.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0]*4/3,p[1]*4/3));g.closePath();
+g.fillStyle=HEX[f.k]+'66';g.fill();g.lineWidth=6;g.strokeStyle='#000';g.stroke();g.lineWidth=3;g.strokeStyle=HEX[f.k];g.stroke()}
+const face=state==='run'&&now-t0>8000?solidFace(found):null;
 if(cand&&now-cand.at>8000){cand=null;say('Not confirmed. Keep going.')}
 if(!face||!(face in OPP)){seen=null;return}
 if(!seen||seen.k!==face){seen={k:face,at:now,n:1};return}
-if(++seen.n<2)return;
+if(++seen.n<3)return;
 if(!cand){cand={k:face,at:seen.at};say('I see '+NAME[face]+'. Show the side next to it.')}
 else if(face!==cand.k&&face!==OPP[cand.k])finish(cand.at-t0)}
 history();requestAnimationFrame(loop);
