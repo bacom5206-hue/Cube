@@ -39,7 +39,7 @@ for(let i=0,o=0;i<n;i++,o+=4){const r=px[o],g=px[o+1],b=px[o+2],M=Math.max(r,g,b
 for(let i=0;i<n;i++){if(!D[i]||seen[i])continue;q[0]=i;seen[i]=1;let len=1,x0=w,x1=0,y0=w,y1=0;
 const add=d=>{if(!seen[d]&&D[d]){seen[d]=1;q[len++]=d}};
 for(let j=0;j<len;j++){const c=q[j],x=c%w,y=(c-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(x>0)add(c-1);if(x<w-1)add(c+1);if(y>0)add(c-w);if(y<w-1)add(c+w)}
-const bw=x1-x0+1,bh=y1-y0+1;if(bw<9||bh<9||bw>w*.3||bh>w*.3||bw>bh*2.5||bh>bw*2.5||len<bw*bh*.35)continue;
+const bw=x1-x0+1,bh=y1-y0+1;if(bw<7||bh<7||bw>w*.3||bh>w*.3||bw>bh*3.5||bh>bw*3.5||len<bw*bh*.3)continue;
 const hl=hull(Array.from(q.subarray(0,len),c=>[c%w,(c/w)|0])),cx=(x0+x1)/2,cy=(y0+y1)/2,cnt={};let tot=0;
 for(let e=0;e<hl.length;e++){const a=hl[e],b=hl[(e+1)%hl.length],st=Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1])/3|0);
 for(let u=0;u<st;u++){const X=a[0]+(b[0]-a[0])*u/st,Y=a[1]+(b[1]-a[1])*u/st,L=Math.hypot(X-cx,Y-cy)||1;const votes={};
@@ -47,11 +47,12 @@ for(const p of [3,5,7]){const x=Math.round(X+(X-cx)/L*p),y=Math.round(Y+(Y-cy)/L
 const best=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];if(!best||cnt[best]<tot*.5)continue;
 if(out.some(o=>Math.hypot(o.x-cx,o.y-cy)<Math.min(bw,bh)*.6))continue;
 out.push({k:best,x:cx|0,y:cy|0,size:Math.sqrt(bw*bh),shape:hl})}return out}
-// The cube is the biggest huddle of similar-sized stickers; anything else is background
-function onlyCube(list){const left=list.slice();let best=[];while(left.length){const g=[left.pop()];
-for(let i=0;i<g.length;i++)for(let j=left.length-1;j>=0;j--){const a=g[i],b=left[j],r=a.size/b.size;
-if(r>.6&&r<1.67&&Math.hypot(a.x-b.x,a.y-b.y)<(a.size+b.size)*.95)g.push(...left.splice(j,1))}
-if(g.length>best.length)best=g}return best.length<4?[]:best}
+// Find the cube by its coloured stickers, then add white ones touching it.
+// Windows and walls have no colour, so they never start a cube.
+function onlyCube(list){const near=(a,b)=>{const r=a.size/b.size;return r>.5&&r<2&&Math.hypot(a.x-b.x,a.y-b.y)<(a.size+b.size)*1.05};
+const grow=(g,left)=>{for(let i=0;i<g.length;i++)for(let j=left.length-1;j>=0;j--)if(near(g[i],left[j]))g.push(...left.splice(j,1));return g};
+const left=list.filter(s=>s.k!=='W');let best=[];while(left.length){const g=grow([left.pop()],left);if(g.length>best.length)best=g}
+return best.length<2?[]:grow(best,list.filter(s=>s.k==='W'))}
 const findStickers=(px,w,T)=>onlyCube(findDarkRinged(px,w,T));
 // Solid face: at least 6 stickers of one colour, spread over 3 rows and 3 columns,
 // with no other colour among them (so a few missed stickers are fine)
