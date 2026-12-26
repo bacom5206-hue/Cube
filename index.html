@@ -34,7 +34,7 @@ if(s<.22)return v>.55?'W':null;if(v<.2)return null;
 let h=M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;
 const k=h<13||h>320?'R':h<43?'O':h<75?'Y':h<175?'G':h<265?'B':null;return s<(k==='B'?.26:.35)?null:k}
 // Every sticker in view: a dark blob (black or carbon fibre) ringed by one colour
-function findStickers(px,w,T=120){const S=.25;const n=w*w,D=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[];
+function findDarkRinged(px,w,T=120){const S=.25;const n=w*w,D=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[];
 for(let i=0,o=0;i<n;i++,o+=4){const r=px[o],g=px[o+1],b=px[o+2],M=Math.max(r,g,b),m=Math.min(r,g,b);D[i]=M<T&&(M-m<S*M||M<45)?1:0}
 for(let i=0;i<n;i++){if(!D[i]||seen[i])continue;q[0]=i;seen[i]=1;let len=1,x0=w,x1=0,y0=w,y1=0;
 const add=d=>{if(!seen[d]&&D[d]){seen[d]=1;q[len++]=d}};
@@ -47,6 +47,12 @@ for(const p of [3,5,7]){const x=Math.round(X+(X-cx)/L*p),y=Math.round(Y+(Y-cy)/L
 const best=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];if(!best||cnt[best]<tot*.5)continue;
 if(out.some(o=>Math.hypot(o.x-cx,o.y-cy)<Math.min(bw,bh)*.6))continue;
 out.push({k:best,x:cx|0,y:cy|0,size:Math.sqrt(bw*bh),shape:hl})}return out}
+// The cube is the biggest huddle of similar-sized stickers; anything else is background
+function onlyCube(list){const left=list.slice();let best=[];while(left.length){const g=[left.pop()];
+for(let i=0;i<g.length;i++)for(let j=left.length-1;j>=0;j--){const a=g[i],b=left[j],r=a.size/b.size;
+if(r>.6&&r<1.67&&Math.hypot(a.x-b.x,a.y-b.y)<(a.size+b.size)*.95)g.push(...left.splice(j,1))}
+if(g.length>best.length)best=g}return best.length<4?[]:best}
+const findStickers=(px,w,T)=>onlyCube(findDarkRinged(px,w,T));
 // Solid face: at least 6 stickers of one colour, spread over 3 rows and 3 columns,
 // with no other colour among them (so a few missed stickers are fine)
 function solidFace(list){for(const c of list){const like=s=>s.size>c.size*.55&&s.size<c.size*1.8&&Math.hypot(s.x-c.x,s.y-c.y)<c.size*2.6;
