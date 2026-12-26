@@ -11,6 +11,7 @@ button{font:inherit;font-size:22px;width:100%;padding:16px;margin:10px 0;border:
 <p id="s" aria-live="polite">Prop the phone up, then tap Start.</p>
 <canvas id="c" width="360" height="360" aria-label="Camera view"></canvas>
 <button id="b">Start</button>
+<video id="p" controls playsinline hidden style="width:100%;max-width:340px" aria-label="Replay of your last solve"></video>
 <p id="h"></p>
 <video id="v" playsinline muted style="position:absolute;width:1px;height:1px;opacity:0"></video>
 <script>
@@ -46,20 +47,26 @@ function load(){try{return JSON.parse(localStorage.getItem('times'))||[]}catch(e
 function history(){const a=load();if(!a.length){$('h').textContent='No solves yet.';return}
 let x='Best '+fmt(Math.min(...a));if(a.length>=5){const f=a.slice(-5).sort((p,q)=>p-q).slice(1,4);x+='   Average of 5: '+fmt((f[0]+f[1]+f[2])/3)}
 $('h').textContent=x+'\n\n'+a.slice(-5).reverse().map(fmt).join('\n')}
-function end(){state='idle';timers.forEach(clearTimeout);timers=[];cand=side=seen=null;b.textContent='Start';
+let rec=null;
+// Records from Go until the timer stops or you cancel, then shows the replay
+function record(stream){try{const parts=[],r=new MediaRecorder(stream,{videoBitsPerSecond:1500000});
+r.ondataavailable=e=>parts.push(e.data);
+r.onstop=()=>{const p=$('p');if(p.src)URL.revokeObjectURL(p.src);p.src=URL.createObjectURL(new Blob(parts,{type:r.mimeType}));p.hidden=false};
+r.start(1000);rec=r}catch(e){rec=null}}
+function end(){if(rec&&rec.state!=='inactive')rec.stop();rec=null;state='idle';timers.forEach(clearTimeout);timers=[];cand=side=seen=null;b.textContent='Start';
 if(v.srcObject){v.srcObject.getTracks().forEach(x=>x.stop());v.srcObject=null}if(lock){lock.release().catch(()=>{});lock=null}}
 function finish(ms){const a=load(),best=a.length&&ms<Math.min(...a);a.push(ms);try{localStorage.setItem('times',JSON.stringify(a.slice(-200)))}catch(e){}
 end();t.textContent=fmt(ms);history();const m=Math.floor(ms/60000),sec=Math.round(ms%60000/1000);
 say('Solved in '+(m?m+' minutes ':'')+sec+' seconds.'+(best?' New best!':''))}
 b.onclick=async()=>{if(state!=='idle'){end();t.textContent='0.00';say('Cancelled.');return}
-state='opening';b.textContent='Cancel';t.textContent='0.00';s.textContent='Opening camera';
+state='opening';$('p').pause();$('p').hidden=true;b.textContent='Cancel';t.textContent='0.00';s.textContent='Opening camera';
 try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
 if(state!=='opening'){st.getTracks().forEach(x=>x.stop());return}v.srcObject=st;await v.play()}
 catch(e){end();s.textContent='Camera blocked. Open this from an https link and allow the camera.';return}
 try{lock=await navigator.wakeLock.request('screen')}catch(e){}
 state='ready';say('Get ready.');
 [3,2,1].forEach((n,i)=>timers.push(setTimeout(()=>say(String(n)),2000+i*1000)));
-timers.push(setTimeout(()=>{state='run';t0=performance.now();say('Go!')},5000))};
+timers.push(setTimeout(()=>{state='run';t0=performance.now();record(v.srcObject);say('Go!')},5000))};
 function loop(now){requestAnimationFrame(loop);
 if(state==='run')t.textContent=fmt(now-t0);
 if(state==='idle'||!v.videoWidth||now-last<50)return;last=now;
