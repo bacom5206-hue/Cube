@@ -3,13 +3,13 @@
 body{margin:auto;max-width:420px;padding:10px;font:16px/1.4 system-ui,sans-serif;background:#1d2b3a;color:#fff;text-align:center}
 canvas{width:100%;max-width:340px;touch-action:none}#cam{transform:scaleX(-1);background:#000}
 button{font:inherit;padding:12px 14px;margin:4px;border:0;border-radius:6px;background:#fff;color:#1d2b3a}
-#t{font:56px monospace;user-select:none}#ed{display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center;direction:rtl}
-#ed button{height:64px;margin:0;border:2px solid #fff}[hidden]{display:none!important}
+#t{font:56px monospace;user-select:none}#ed{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px}.f{display:grid;grid-template-columns:repeat(3,24px);gap:2px;direction:rtl}
+.f button{width:24px;height:24px;margin:0;padding:0;border:1px solid #fff}[hidden]{display:none!important}
 </style></head><body>
 <p id="s" aria-live="polite">Tap Start scan.</p>
 <canvas id="cam" width="360" height="360"></canvas>
 <div id="ed"></div>
-<div><button id="go">Start scan</button><button id="snap" hidden>Capture</button><button id="ok" hidden>Looks right</button><button id="again" hidden>Scan again</button></div>
+<div><button id="go">Start scan</button></div>
 <canvas id="d3" width="360" height="330" aria-label="3D cube, drag to rotate"></canvas>
 <div id="t">0.00</div>
 <button id="timer">Start timer</button><button id="mix">New scramble</button>
@@ -37,83 +37,86 @@ if(score(cube)>=n-1)return{same:true};const a=Object.keys(MOVES).map(m=>[score(t
 return a[0][0]>=n-1&&a[0][0]>a[1][0]?{move:a[0][1]}:{lost:true}}
 // Keep every likely move history (0, 1 or 2 new turns) and drop the ones the camera contradicts
 const key=c=>{const a=Array(162);for(const q of c)a[(q.p[0]+1)*54+(q.p[1]+1)*18+(q.p[2]+1)*6+(q.n[0]?0:q.n[1]?2:4)+(q.n[0]+q.n[1]+q.n[2]>0)]=q.c;return a.join('')};
-function track(hyps,seen){const f=FACES.findIndex(([,,c])=>c===seen[4]),n=seen.filter(k=>k&&k!=='?').length;if(f<0||n<8)return null;
+function track(hyps,seen){const f=FACES.findIndex(([,,c])=>c===seen[4]),n=seen.filter(k=>k&&k!=='?').length;if(f<0||n<7)return null;const views=[0,1,2,3].map(k=>turns(seen,k));
 const found=new Map(),names=Object.keys(MOVES);
-const test=(cube,cost,moves)=>{const miss=n-front(cube,f).filter((k,i)=>seen[i]===k).length;if(miss>1)return;const total=cost+moves.length+miss*3,id=key(cube),old=found.get(id);if(!old||total<old.cost)found.set(id,{cube,cost:total,moves})};
+const test=(cube,cost,moves)=>{const own=front(cube,f);let miss=9,k=0;views.forEach((w,j)=>{const m=n-own.filter((c,i)=>w[i]===c).length;if(m<miss){miss=m;k=j}});if(miss>1)return;const total=cost+moves.length+miss*3,id=key(cube),old=found.get(id);if(!old||total<old.cost)found.set(id,{cube,cost:total,moves,k})};
 for(const h of hyps){test(h.cube,h.cost,[]);for(const a of names){const one=turn(h.cube,a);test(one,h.cost,[a]);for(const b of names){if(b===(a[1]?a[0]:a+"'"))continue;test(turn(one,b),h.cost,[a,b])}}}
 const list=[...found.values()].sort((a,b)=>a.cost-b.cost).slice(0,40);if(!list.length)return null;const low=list[0].cost;
 return list.filter(h=>h.cost<=low+3).map(h=>({...h,cost:h.cost-low}))}
 let gridAnchor=[];
+// Colour of one pixel of a plain (stickerless) cube. Skin is too pale to count.
 function ringK(r,g,b){const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,s=M?d/M:0;
-if(s<.17)return M>155?'W':null;if(M<28)return null;
+if(s<.2)return M>140?'W':null;if(M<55)return null;
 let h=M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;
-if(h<10||h>=350)return s>=.3?'R':null;
-if(h>=15&&h<37)return s>=.35?'O':null;
-if(h>=42&&h<79)return s>=.32?'Y':null;
-if(h>=89&&h<165)return s>=.28?'G':null;
-if(h>=192&&h<260)return s>=.22?'B':null;
-return null}
-// Find the dark sticker bodies, then read their coloured plastic borders.
-function detectStickers(px,w,T=135){const n=w*w,dark=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[];
-for(let i=0,o=0;i<n;i++,o+=4){const r=px[o],g=px[o+1],b=px[o+2],M=Math.max(r,g,b),m=Math.min(r,g,b);dark[i]=M<T&&(M-m<M*.32||M<48)?1:0}
-for(let i=0;i<n;i++){if(!dark[i]||seen[i])continue;q[0]=i;seen[i]=1;let len=1,x0=w,x1=0,y0=w,y1=0;
-const add=j=>{if(!seen[j]&&dark[j]){seen[j]=1;q[len++]=j}};
-for(let j=0;j<len;j++){const c=q[j],x=c%w,y=(c-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
-for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if((dx||dy)&&X>=0&&Y>=0&&X<w&&Y<w)add(Y*w+X)}}
-const bw=x1-x0+1,bh=y1-y0+1;if(bw<6||bh<6||bw>w*.32||bh>w*.32||bw>bh*2.8||bh>bw*2.8||len<bw*bh*.18)continue;
-const counts={};let total=0,vivid=0;
-for(let p=.12;p<=.88;p+=.08)for(const [x,y] of [[x0-3,y0+p*bh],[x1+3,y0+p*bh],[x0+p*bw,y0-3],[x0+p*bw,y1+3]]){
-const X=Math.round(x),Y=Math.round(y);if(X<0||Y<0||X>=w||Y>=w)continue;const o=(Y*w+X)*4,r=px[o],g=px[o+1],b=px[o+2],M=Math.max(r,g,b),m=Math.min(r,g,b),k=ringK(r,g,b);total++;
-if(M>45&&(M-m)/M>.3)vivid++;if(k)counts[k]=(counts[k]||0)+1}
-const k=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0],confident=k&&counts[k]>=3&&counts[k]/total>=.28&&counts[k]>=vivid*.55;
-const color=confident?k:vivid/total>=.2?'?':null;if(!color)continue;
-const sticker={k:color,x:(x0+x1)/2,y:(y0+y1)/2,size:Math.sqrt(bw*bh)};if(!out.some(s=>Math.hypot(s.x-sticker.x,s.y-sticker.y)<Math.min(s.size,sticker.size)*.45))out.push(sticker)}
-if(out.length<6)return out;
-const near=(a,b)=>{const ratio=a.size/b.size;return ratio>.45&&ratio<2.2&&Math.hypot(a.x-b.x,a.y-b.y)<(a.size+b.size)*1.2};
-let best=[];while(out.length){const seed=out.pop(),group=[seed];for(let j=0;j<group.length;j++)for(let i=out.length-1;i>=0;i--)if(near(group[j],out[i]))group.push(...out.splice(i,1));if(group.length>best.length)best=group}
-// the face pointing at the camera has the biggest stickers; side faces look squashed
-best.sort((a,b)=>b.size-a.size);best.length=Math.min(9,best.length)
-return best}
-// Look twice (strict and loose "dark"), so shiny carbon stickers are found too
-function findBoth(px,w){const a=detectStickers(px,w,135);
-for(const s of detectStickers(px,w,175)){const o=a.find(o=>Math.hypot(o.x-s.x,o.y-s.y)<Math.min(o.size,s.size)*.6);if(!o)a.push(s);else if(o.k==='?')o.k=s.k}
-a.sort((p,q)=>q.size-p.size);a.length=Math.min(9,a.length);return a}
+const k=h<12||h>=340?'R':h<42?'O':h<80?'Y':h<170?'G':h>=185&&h<255?'B':null;
+return k&&s>=(k==='G'||k==='B'?.45:.55)?k:null}
+// Every square in view: a patch of one colour, split from its neighbours at the gaps
+function findSquares(px,w,T=22){const n=w*w,cls=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[],K='WROYGB';
+const jump=(i,j)=>Math.max(Math.abs(px[i*4]-px[j*4]),Math.abs(px[i*4+1]-px[j*4+1]),Math.abs(px[i*4+2]-px[j*4+2]))>T;
+for(let y=1;y<w-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,k=ringK(px[i*4],px[i*4+1],px[i*4+2]);if(k&&!jump(i-1,i+1)&&!jump(i-w,i+w))cls[i]=K.indexOf(k)+1}
+for(let i=0;i<n;i++){const c=cls[i];if(!c||seen[i])continue;q[0]=i;seen[i]=1;let len=1,x0=w,x1=0,y0=w,y1=0;
+const add=j=>{if(!seen[j]&&cls[j]===c){seen[j]=1;q[len++]=j}};
+for(let j=0;j<len;j++){const p=q[j],x=p%w,y=(p-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;add(p-1);add(p+1);add(p-w);add(p+w)}
+const bw=x1-x0+1,bh=y1-y0+1;if(bw<8||bh<8||bw>w*.3||bh>w*.3||bw>bh*2.5||bh>bw*2.5||len<bw*bh*.45)continue;
+out.push({k:K[c-1],x:(x0+x1)/2,y:(y0+y1)/2,size:Math.sqrt(len)+2})}
+// Keep the cube: the biggest huddle of squares, favouring coloured ones over pale background
+const near=(a,b)=>{const r=a.size/b.size;return r>.5&&r<2&&Math.hypot(a.x-b.x,a.y-b.y)<(a.size+b.size)*.95};
+let best=[],score=0;while(out.length){const g=[out.pop()];for(let i=0;i<g.length;i++)for(let j=out.length-1;j>=0;j--)if(near(g[i],out[j]))g.push(...out.splice(j,1));
+const v=g.length+g.filter(s=>s.k!=='W').length;if(v>score){score=v;best=g}}return best}
 // Lift dim pictures so colours read the same in weak light
 function brighten(px){const n=new Array(256).fill(0);let total=0;for(let i=0;i<px.length;i+=64){n[Math.max(px[i],px[i+1],px[i+2])]++;total++}
 let top=255,seen=0;while(top>0&&(seen+=n[top])<total*.05)top--;const gain=Math.min(2.5,235/(top||1));
 if(gain>1.3)for(let i=0;i<px.length;i+=4){px[i]*=gain;px[i+1]*=gain;px[i+2]*=gain}return px}
-function read(px,w,tips=[]){const s=findBoth(brighten(px),w).filter(p=>!tips.some(([x,y])=>Math.hypot(x-p.x,y-p.y)<p.size*.65));if(s.length<6)return{cells:[],stickers:s};
-const pairs=[];for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){const dx=s[j].x-s[i].x,dy=s[j].y-s[i].y,len=Math.hypot(dx,dy);if(len)pairs.push({x:dx/len,y:dy/len,len})}
-pairs.sort((a,b)=>a.len-b.len);const edges=pairs.slice(0,12),first=edges[0];
-const second=edges.slice(1).reduce((best,p)=>Math.abs(p.x*first.x+p.y*first.y)<Math.abs(best.x*first.x+best.y*first.y)?p:best,edges[1]);
-const align=(p,axis)=>p.x*axis.x+p.y*axis.y<0?{x:-p.x,y:-p.y}:p;
-const average=(items,axis)=>{const v=items.map(p=>align(p,axis)).reduce((a,p)=>({x:a.x+p.x,y:a.y+p.y}),{x:0,y:0}),len=Math.hypot(v.x,v.y)||1;return{x:v.x/len,y:v.y/len}};
-const a=average(edges.filter(p=>Math.abs(p.x*first.x+p.y*first.y)>=Math.abs(p.x*second.x+p.y*second.y)),first);
-const b=average(edges.filter(p=>Math.abs(p.x*first.x+p.y*first.y)<Math.abs(p.x*second.x+p.y*second.y)),second);
-let col=a,row=b;
-if(gridAnchor.length===9){const pc={x:gridAnchor[2].x-gridAnchor[0].x,y:gridAnchor[2].y-gridAnchor[0].y},pr={x:gridAnchor[6].x-gridAnchor[0].x,y:gridAnchor[6].y-gridAnchor[0].y};
-if(Math.abs(a.x*pc.x+a.y*pc.y)+Math.abs(b.x*pr.x+b.y*pr.y)<Math.abs(b.x*pc.x+b.y*pc.y)+Math.abs(a.x*pr.x+a.y*pr.y)){col=b;row=a}
-if(col.x*pc.x+col.y*pc.y<0)col={x:-col.x,y:-col.y};if(row.x*pr.x+row.y*pr.y<0)row={x:-row.x,y:-row.y}}
-else{if(Math.abs(a.x)<Math.abs(b.x)){col=b;row=a}if(col.x<0)col={x:-col.x,y:-col.y};if(row.y<0)row={x:-row.x,y:-row.y}}
-const proj=(p,axis)=>p.x*axis.x+p.y*axis.y;s.sort((p,q)=>proj(p,row)-proj(q,row));
-const grid=[];for(let r=0;r<3;r++){const line=s.slice(r*3,r*3+3).sort((p,q)=>proj(p,col)-proj(q,col));grid.push(...line)}
-gridAnchor=grid.map(({x,y})=>({x,y}));
-return{cells:grid.map(p=>p.k),stickers:grid}}
+// Fit a 3x3 lattice: missing squares leave gaps, and side faces don't fit it
+function fit(s){let best=null;for(const c of s)for(const a of s){const ux=a.x-c.x,uy=a.y-c.y,lu=Math.hypot(ux,uy);if(ux<Math.abs(uy)*.9||lu<c.size*.9||lu>c.size*2.2)continue;
+for(const b of s){const vx=b.x-c.x,vy=b.y-c.y,lv=Math.hypot(vx,vy),det=ux*vy-uy*vx;if(vy<Math.abs(vx)*.9||det<lu*lv*.75||lu>lv*1.6||lv>lu*1.6)continue;
+const pts=Array(9);let n=0,err=0;for(const p of s){const dx=p.x-c.x,dy=p.y-c.y,i=(dx*vy-dy*vx)/det,j=(dy*ux-dx*uy)/det,I=Math.round(i),J=Math.round(j),e=Math.hypot(i-I,j-J);
+if(Math.abs(I)>1||Math.abs(J)>1||e>.3||p.size<c.size*.6||p.size>c.size*1.6)continue;const k=(J+1)*3+I+1;if(!pts[k]){n++;err+=e;pts[k]=p}}
+const score=n*10-err*3+c.size*.1;if(n>=5&&pts[4]===c&&(!best||score>best.score))best={score,n,pts,c,ux,uy,vx,vy}}}return best}
+function read(px,w,tips=[]){brighten(px);let best=null,seen=[];
+// try a medium cut, then a finer one, and keep whichever makes the better grid
+for(const T of [18,12]){const l=findSquares(px,w,T),f=fit(l);if(l.length>seen.length)seen=l;if(f&&(!best||f.score>best.score))best=f;if(best&&best.n===9)break}
+if(!best)return{cells:[],stickers:seen};best.pts.forEach((p,i)=>p.i=i);
+// with the grid known, read the colour at all nine spots, found or not
+const{c,ux,uy,vx,vy,pts}=best,cells=[...Array(9)].map((_,i)=>{const I=i%3-1,J=(i/3|0)-1,p=pts[i],X=p?p.x:c.x+I*ux+J*vx,Y=p?p.y:c.y+I*uy+J*vy,got={};
+for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const x=Math.round(X+a*c.size*.13),y=Math.round(Y+b*c.size*.13),o=(y*w+x)*4,k=x>=0&&y>=0&&x<w&&y<w&&ringK(px[o],px[o+1],px[o+2]);if(k)got[k]=(got[k]||0)+1}
+const k=Object.keys(got).sort((a,b)=>got[b]-got[a])[0];return k&&got[k]>=13&&!tips.some(([x,y])=>Math.hypot(x-X,y-Y)<c.size*.5)?k:null});
+return{cells,stickers:pts.filter(Boolean)}}
+const turns=(g,k)=>{for(;k>0;k--)g=[6,3,0,7,4,1,8,5,2].map(i=>g[i]);return g};
+// Vote over recent frames so one bad frame can't flip a colour
+let buf=[];
+const vote=()=>[...Array(9)].map((_,i)=>{const n={};for(const r of buf)if(r[i])n[r[i]]=(n[r[i]]||0)+1;const k=Object.keys(n).sort((a,b)=>n[b]-n[a])[0];return k&&n[k]>=3&&n[k]>=buf.length*.4?k:null});
+function steady(cells){if(cells.length!==9||!cells[4])return null;
+if(buf.length&&(buf[0][4]!==cells[4]||vote().filter((k,i)=>k&&cells[i]&&k!==cells[i]).length>2))buf=[];
+buf.push(cells);if(buf.length>10)buf.shift();return buf.length<5?null:vote()}
+// A real cube has every piece once and obeys the twist, flip and swap rules
+const rank=n=>Math.abs(n[1])*2+Math.abs(n[2]);
+function pieces(cube){const m={};for(const q of cube)if(q.p.filter(Boolean).length>1)(m[q.p]||=[]).push(q);
+for(const k in m){const l=m[k].sort((a,b)=>rank(b.n)-rank(a.n));if(l.length>2&&dot(cross(l[0].n,l[1].n),l[2].n)<0)[l[1],l[2]]=[l[2],l[1]];m[k]=l.map(q=>q.c).join('')}return m}
+const HOME=pieces(build()),SPOTS=Object.keys(HOME);
+function valid(cube){const at=pieces(cube),used=new Set,perm={2:[],3:[]},twist={2:0,3:0};
+for(const pos of SPOTS){const c=at[pos],L=c.length;let hit=null;for(const h of SPOTS){const x=HOME[h];if(x.length===L)for(let t=0;t<L;t++)if(x.slice(t)+x.slice(0,t)===c){hit=h;twist[L]+=t}}
+if(!hit||used.has(hit))return false;used.add(hit);perm[L].push(SPOTS.indexOf(hit))}
+const par=a=>a.reduce((t,x,i)=>t+a.slice(i+1).filter(y=>y<x).length,0)%2;return twist[3]%3===0&&twist[2]%2===0&&par(perm[2])===par(perm[3])}
+// Try every way each scanned side could be turned and keep the one that is a real cube
+function solveScan(faces){const g=FACES.map(F=>faces[F[2]]),all=g.flat();if([...'GRBOWY'].some(c=>all.filter(k=>k===c).length!==9))return null;
+let best=null,cost=99;for(let r=0;r<4096;r++){const ks=g.map((_,f)=>r>>2*f&3),c=ks.filter(Boolean).length;if(c>=cost)continue;const cube=build(g.map((x,f)=>turns(x,ks[f])));if(valid(cube)){best=cube;cost=c}}return best}
 if(typeof document!=='undefined'){
 const $=i=>document.getElementById(i),cg=$('cam').getContext('2d',{willReadFrequently:true}),g=$('d3').getContext('2d'),v=$('v');
-let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.6,pitch=.5,t0=0,end=0,lost=0,busy=false,hands=null,lastSeen=[],hyps=[];
-const say=x=>$('s').textContent=x,show=(...a)=>['go','snap','ok','again'].forEach(i=>$(i).hidden=!a.includes(i));
-function ask(){mode='scan';shot=[];hold=0;lastSeen=[];gridAnchor=[];$('ed').innerHTML='';show('snap');say('Side '+(face+1)+' of 6: '+FACES[face][3]+'. Show the whole face to the camera; no grid target needed.')}
-function capture(c){shot=Array.from({length:9},(_,i)=>c[i]||'?');shot[4]=FACES[face][2];mode='check';show('ok','again');say('Grey squares are uncertain. Tap any wrong square to change it.');$('ed').innerHTML='';
-shot.forEach((k,i)=>{const b=document.createElement('button');b.style.background=HEX[k];b.setAttribute('aria-label',k);b.onclick=()=>{if(i===4)return;shot[i]=ORDER[(ORDER.indexOf(shot[i])+1)%6];b.style.background=HEX[shot[i]];b.setAttribute('aria-label',shot[i])};$('ed').appendChild(b)})}
-$('go').onclick=async()=>{try{if(!v.srcObject){v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',frameRate:{ideal:60},width:{ideal:720},height:{ideal:720}}});await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
+let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.45,pitch=.4,t0=0,end=0,lost=0,busy=false,hands=null,lastSeen=[],hyps=[];
+const say=x=>{if($('s').textContent!==x)$('s').textContent=x};
+const NAMES={G:'green',R:'red',B:'blue',O:'orange',W:'white',Y:'yellow'};
+const work=document.createElement('canvas');work.width=work.height=360;const wg=work.getContext('2d',{willReadFrequently:true});
+let faces={},roi=null,miss=0,vt=-1,view='',basis=[[1,0,0],[0,1,0],[0,0,1]],target=basis;
+function paint(){$('ed').innerHTML='';for(const[c,x]of Object.entries(faces)){const d=document.createElement('div');d.className='f';x.forEach((k,i)=>{const b=document.createElement('button');b.style.background=HEX[k];b.setAttribute('aria-label',NAMES[c]+' side, square '+(i+1)+': '+NAMES[k]);
+b.onclick=()=>{if(i===4||mode!=='scan')return;x[i]=ORDER[(ORDER.indexOf(x[i])+1)%6];paint();check()};d.appendChild(b)});$('ed').appendChild(d)}}
+function check(){const left=[...'GRBOWY'].filter(c=>!faces[c]);if(left.length)return say('Got '+(6-left.length)+' of 6. Keep rotating. Still need '+left.map(c=>NAMES[c]).join(', ')+'.');
+const c=solveScan(faces);if(!c)return say('One side was misread. Keep showing the sides, or tap a wrong square.');
+cube=c;hyps=[{cube,cost:0}];mode='live';buf=[];view='';say('Ready. Turn slowly and show the sides.')}
+$('go').onclick=async()=>{try{if(!v.srcObject){v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',frameRate:{ideal:60},width:{ideal:1280},height:{ideal:960}}});await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
 if(window.Hands&&!hands){hands=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:0});
-hands.onResults(r=>tips=(r.multiHandLandmarks||[]).flatMap(h=>[4,8,12,16,20].map(i=>[h[i].x*360,h[i].y*360])))}face=0;scans=[];ask()};
-$('snap').onclick=()=>capture(lastSeen);
-$('again').onclick=ask;
-$('ok').onclick=()=>{if(shot.includes('?'))return say('Fix the grey squares first.');scans[face]=shot;if(++face<6)return ask();
-const all=scans.flat();if(ORDER.slice(0,6).some(c=>all.filter(k=>k===c).length!==9)){face=0;ask();return say('Each colour needs exactly 9. Scan again, starting with green.')}
-cube=build(scans);hyps=[{cube,cost:0}];prev='';mode='live';gridAnchor=[];$('ed').innerHTML='';show('go');say('Live. Keep white on top, point any face at the camera, and turn one layer at a time.')};
+hands.onResults(r=>tips=(r.multiHandLandmarks||[]).flatMap(h=>[4,8,12,16,20].map(i=>[h[i].x*360,h[i].y*360])))}
+mode='scan';faces={};buf=[];roi=null;paint();$('go').textContent='Scan again';say('Rotate the whole cube so each side faces the camera. Don’t turn layers yet.')};
 const fmt=ms=>(ms/1000).toFixed(2),times=[];
 function stop(){if(!t0)return;end=performance.now()-t0;t0=0;times.push(end);$('t').textContent=fmt(end);$('timer').textContent='Start timer';
 const l=times.slice(-5).sort((a,b)=>a-b).slice(1,4);$('h').textContent='Best '+fmt(Math.min(...times))+(times.length>4?'  Ao5 '+fmt((l[0]+l[1]+l[2])/3):'')}
@@ -121,24 +124,28 @@ $('timer').onclick=()=>{if(t0)return stop();t0=performance.now();$('timer').text
 $('mix').onclick=()=>{const a=[];while(a.length<20){const m='FRBLUD'[Math.random()*6|0];if(!a.length||a[a.length-1][0]!==m)a.push(m+(Math.random()<.5?"'":''))}$('x').textContent=a.join(' ')};
 let drag=null;$('d3').onpointerdown=e=>drag=[e.clientX,e.clientY];onpointerup=()=>drag=null;
 $('d3').onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])/80;pitch+=(e.clientY-drag[1])/80;drag=[e.clientX,e.clientY]};
-function draw(now){const view=p=>rot(rot(p,[0,1,0],yaw),[1,0,0],pitch);let a=anim?Math.min(1,(now-anim.at)/160):1;
+function draw(now){basis=basis.map((b,i)=>{const m=b.map((q,j)=>q+(target[i][j]-q)*.15),l=Math.hypot(...m);return l<.2?target[i]:m.map(q=>q/l)});
+const view=p=>rot(rot(basis.map(b=>dot(p,b)),[0,1,0],yaw),[1,0,0],pitch);let a=anim?Math.min(1,(now-anim.at)/160):1;
 const quads=(anim?anim.from:cube).map(q=>{const u=q.n[1]?[1,0,0]:[0,1,0],w=cross(q.n,u);
 const quad=s=>[[1,1],[-1,1],[-1,-1],[1,-1]].map(([i,j])=>{let p=q.p.map((c,k)=>c+q.n[k]*.5+(u[k]*i+w[k]*j)*s);
 if(anim){const[n,full]=MOVES[anim.m];if(dot(q.p,n)===1)p=rot(p,n,full*a)}p=view(p);const z=90*9/(9-p[2]*.6);return[180+p[0]*z*.72,165-p[1]*z*.72,p[2]]});
 const o=quad(.5);return{o,i:quad(.43),c:q.c,z:o.reduce((t,p)=>t+p[2],0)}}).sort((a,b)=>a.z-b.z);
 g.clearRect(0,0,360,330);for(const q of quads)for(const[pts,fill]of[[q.o,'#000'],[q.i,HEX[q.c]]]){g.beginPath();pts.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0],p[1]));g.fillStyle=fill;g.fill()}
 if(a===1)anim=null}
-function loop(now){requestAnimationFrame(loop);draw(now);if(t0)$('t').textContent=fmt(now-t0);if(!v.videoWidth)return;
-const n=Math.min(v.videoWidth,v.videoHeight);cg.drawImage(v,(v.videoWidth-n)/2,(v.videoHeight-n)/2,n,n,0,0,360,360);
-const detection=read(cg.getImageData(0,0,360,360).data,360,tips),seen=detection.cells;lastSeen=seen.slice();
-if(hands&&!busy){busy=true;hands.send({image:$('cam')}).catch(()=>{}).finally(()=>busy=false)}
-if(mode==='scan'){const key=seen.join(),known=seen.length===9&&seen.every(k=>'WYGBRO'.includes(k));hold=key===prev&&known&&seen[4]===FACES[face][2]?hold+1:0;prev=key;if(hold>30)capture(seen)}
-if(mode==='live'&&!anim){const view=seen.join();hold=view===prev?hold+1:0;prev=view;
-if(hold===4){const next=track(hyps,seen);if(next){hyps=next;lost=now;const best=next[0];
-if(key(best.cube)!==key(cube)){const m=best.moves;if(m.length===1&&key(turn(cube,m[0]))===key(best.cube))anim={m:m[0],from:cube,at:now};cube=best.cube;say('Turned '+(m.join(' ')||'(corrected)'));if(t0&&solved(cube))stop()}}}
-if(lost&&now-lost>3000)say('Not sure. Show another face, or tap Start scan.')}
-cg.lineWidth=3;cg.font='bold 14px system-ui';cg.textAlign='center';cg.textBaseline='middle';
-detection.stickers.forEach((q,i)=>{cg.beginPath();cg.arc(q.x,q.y,Math.max(7,q.size*.58),0,Math.PI*2);cg.strokeStyle=HEX[q.k];cg.stroke();cg.fillStyle='#111';cg.fillText(String(i+1),q.x,q.y)});
-cg.fillStyle='#0ff';tips.forEach(([x,y])=>cg.fillRect(x-4,y-4,8,8))}
+// Turn the 3D cube the same way you hold yours
+const orient=(f,k)=>{const[n,u]=FACES[f];let R=cross(u,n),U=u;for(;k>0;k--)[R,U]=[U.map(q=>-q),R];return[R,U,n]};
+function loop(now){requestAnimationFrame(loop);draw(now);if(t0)$('t').textContent=fmt(now-t0);if(!v.videoWidth||v.currentTime===vt)return;vt=v.currentTime;
+const n=Math.min(v.videoWidth,v.videoHeight),sx=(v.videoWidth-n)/2,sy=(v.videoHeight-n)/2,[ox,oy,os]=roi||[sx,sy,n];
+cg.drawImage(v,sx,sy,n,n,0,0,360,360);if(hands&&!busy){busy=true;hands.send({image:$('cam')}).catch(()=>{}).finally(()=>busy=false)}
+wg.drawImage(v,ox,oy,os,os,0,0,360,360);
+const det=read(wg.getImageData(0,0,360,360).data,360,tips.map(([x,y])=>[(x*n/360+sx-ox)*360/os,(y*n/360+sy-oy)*360/os]));
+// zoom in on the cube for the next frame
+if(det.cells.length){miss=0;const q=det.stickers,avg=k=>q.reduce((t,p)=>t+p[k],0)/q.length,S=Math.min(n,Math.max(n*.35,avg('size')*os/360*6.5));
+const want=[Math.max(0,Math.min(v.videoWidth-S,ox+avg('x')*os/360-S/2)),Math.max(0,Math.min(v.videoHeight-S,oy+avg('y')*os/360-S/2)),S];roi=roi?roi.map((a,i)=>a+(want[i]-a)*.3):want}else if(++miss>8)roi=null;
+const face=steady(det.cells),known=face?face.filter(Boolean).length:0;
+if(mode==='scan'&&known===9){const old=faces[face[4]];if(!old||![0,1,2,3].some(k=>turns(old,k)+''===face+'')){faces[face[4]]=face;paint();check()}}
+else if(mode==='live'&&!anim&&known>=7&&face+''!==view){view=face+'';const next=track(hyps,face);if(!next)say('Not sure yet. Show another side.');else{hyps=next;const best=next[0],m=best.moves;
+target=orient(FACES.findIndex(F=>F[2]===face[4]),best.k);if(key(best.cube)!==key(cube)){if(m.length===1&&key(turn(cube,m[0]))===key(best.cube))anim={m:m[0],from:cube,at:now};cube=best.cube;say('Turned '+(m.join(' ')||'(corrected)'));if(t0&&solved(cube))stop()}}}
+cg.lineWidth=2;for(const p of det.stickers){cg.beginPath();cg.arc((ox+p.x*os/360-sx)*360/n,(oy+p.y*os/360-sy)*360/n,p.size*os/n*.55,0,Math.PI*2);cg.strokeStyle=HEX[(face&&det.cells.length&&face[p.i])||p.k];cg.stroke()}}
 requestAnimationFrame(loop)}
 </script></body></html>
