@@ -6,7 +6,7 @@ button{font:inherit;padding:12px 14px;margin:4px;border:0;border-radius:6px;back
 #t{font:56px monospace;user-select:none}#ed{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px}.f{display:grid;grid-template-columns:repeat(3,24px);gap:2px;direction:rtl}
 .f button{width:24px;height:24px;margin:0;padding:0;border:1px solid #fff}[hidden]{display:none!important}
 </style></head><body>
-<p id="s" aria-live="polite">Tap Start scan. (back camera v18)</p>
+<p id="s" aria-live="polite">Tap Start scan. (v19)</p>
 <canvas id="cam" width="360" height="360"></canvas>
 <div id="ed"></div>
 <div><button id="go">Start scan</button></div>
@@ -114,11 +114,14 @@ b.onclick=()=>{if(i===4||mode!=='scan')return;x[i]=ORDER[(ORDER.indexOf(x[i])+1)
 function check(){const left=[...'GRBOWY'].filter(c=>!faces[c]);if(left.length)return say('Got '+(6-left.length)+' of 6. Keep rotating. Still need '+left.map(c=>NAMES[c]).join(', ')+'.');
 const c=solveScan(faces);if(!c)return say('One side was misread. Keep showing the sides, or tap a wrong square.');
 cube=c;hyps=[{cube,cost:0}];mode='live';buf=[];view='';say('Ready. Turn slowly and show the sides.')}
-$('go').onclick=async()=>{try{if(!v.srcObject){const cam=f=>navigator.mediaDevices.getUserMedia({video:{facingMode:f,frameRate:{ideal:30},width:{ideal:960},height:{ideal:720}}});
-v.srcObject=await cam({exact:'environment'}).catch(e=>{if(e.name!=='OverconstrainedError')throw e;return cam('environment')});await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
+$('go').onclick=async()=>{try{if(!v.srcObject){const cam=(f,fps)=>navigator.mediaDevices.getUserMedia({video:{facingMode:f,width:{ideal:1920},height:{ideal:1080},frameRate:fps}});
+// ask for 60 fps first, then take the most the camera offers
+const back={exact:'environment'},fast={min:50,ideal:60},most={ideal:60};
+v.srcObject=await cam(back,fast).catch(()=>cam(back,most)).catch(()=>cam('environment',most));
+await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
 if(window.Hands&&!hands){hands=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:0});
 hands.onResults(r=>tips=(r.multiHandLandmarks||[]).flatMap(h=>[4,8,12,16,20].map(i=>[h[i].x*360,h[i].y*360])))}
-mode='scan';faces={};buf=[];roi=null;lastSeen=[];paint();$('go').textContent='Scan again';say('Rotate the whole cube so each side faces the camera. Don’t turn layers yet.')};
+mode='scan';faces={};buf=[];roi=null;lastSeen=[];paint();$('go').textContent='Scan again';const q=v.srcObject.getVideoTracks()[0].getSettings();say('Camera '+q.width+'×'+q.height+' at '+Math.round(q.frameRate)+' fps. Show each side; don’t turn layers yet.')};
 const fmt=ms=>(ms/1000).toFixed(2),times=[];
 function stop(){if(!t0)return;end=performance.now()-t0;t0=0;times.push(end);$('t').textContent=fmt(end);$('timer').textContent='Start timer';
 const l=times.slice(-5).sort((a,b)=>a-b).slice(1,4);$('h').textContent='Best '+fmt(Math.min(...times))+(times.length>4?'  Ao5 '+fmt((l[0]+l[1]+l[2])/3):'')}
