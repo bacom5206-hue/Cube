@@ -35,6 +35,14 @@ const f=FACES.findIndex(([, ,c])=>c===seen[4]);if(f<0)return{lost:true};
 const score=c=>front(c,f).filter((k,i)=>seen[i]===k).length;
 if(score(cube)>=n-1)return{same:true};const a=Object.keys(MOVES).map(m=>[score(turn(cube,m)),m]).sort((p,q)=>q[0]-p[0]);
 return a[0][0]>=n-1&&a[0][0]>a[1][0]?{move:a[0][1]}:{lost:true}}
+// Keep every likely move history (0, 1 or 2 new turns) and drop the ones the camera contradicts
+const key=c=>{const a=Array(162);for(const q of c)a[(q.p[0]+1)*54+(q.p[1]+1)*18+(q.p[2]+1)*6+(q.n[0]?0:q.n[1]?2:4)+(q.n[0]+q.n[1]+q.n[2]>0)]=q.c;return a.join('')};
+function track(hyps,seen){const f=FACES.findIndex(([,,c])=>c===seen[4]),n=seen.filter(k=>k&&k!=='?').length;if(f<0||n<8)return null;
+const found=new Map(),names=Object.keys(MOVES);
+const test=(cube,cost,moves)=>{const miss=n-front(cube,f).filter((k,i)=>seen[i]===k).length;if(miss>1)return;const total=cost+moves.length+miss*3,id=key(cube),old=found.get(id);if(!old||total<old.cost)found.set(id,{cube,cost:total,moves})};
+for(const h of hyps){test(h.cube,h.cost,[]);for(const a of names){const one=turn(h.cube,a);test(one,h.cost,[a]);for(const b of names){if(b===(a[1]?a[0]:a+"'"))continue;test(turn(one,b),h.cost,[a,b])}}}
+const list=[...found.values()].sort((a,b)=>a.cost-b.cost).slice(0,40);if(!list.length)return null;const low=list[0].cost;
+return list.filter(h=>h.cost<=low+3).map(h=>({...h,cost:h.cost-low}))}
 let gridAnchor=[];
 function ringK(r,g,b){const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,s=M?d/M:0;
 if(s<.17)return M>155?'W':null;if(M<28)return null;
@@ -46,8 +54,8 @@ if(h>=89&&h<165)return s>=.28?'G':null;
 if(h>=192&&h<260)return s>=.22?'B':null;
 return null}
 // Find the dark sticker bodies, then read their coloured plastic borders.
-function detectStickers(px,w){const n=w*w,dark=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[];
-for(let i=0,o=0;i<n;i++,o+=4){const r=px[o],g=px[o+1],b=px[o+2],M=Math.max(r,g,b),m=Math.min(r,g,b);dark[i]=M<135&&(M-m<M*.32||M<48)?1:0}
+function detectStickers(px,w,T=135){const n=w*w,dark=new Uint8Array(n),seen=new Uint8Array(n),q=new Int32Array(n),out=[];
+for(let i=0,o=0;i<n;i++,o+=4){const r=px[o],g=px[o+1],b=px[o+2],M=Math.max(r,g,b),m=Math.min(r,g,b);dark[i]=M<T&&(M-m<M*.32||M<48)?1:0}
 for(let i=0;i<n;i++){if(!dark[i]||seen[i])continue;q[0]=i;seen[i]=1;let len=1,x0=w,x1=0,y0=w,y1=0;
 const add=j=>{if(!seen[j]&&dark[j]){seen[j]=1;q[len++]=j}};
 for(let j=0;j<len;j++){const c=q[j],x=c%w,y=(c-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
@@ -63,14 +71,18 @@ const sticker={k:color,x:(x0+x1)/2,y:(y0+y1)/2,size:Math.sqrt(bw*bh)};if(!out.so
 if(out.length<6)return out;
 const near=(a,b)=>{const ratio=a.size/b.size;return ratio>.45&&ratio<2.2&&Math.hypot(a.x-b.x,a.y-b.y)<(a.size+b.size)*1.2};
 let best=[];while(out.length){const seed=out.pop(),group=[seed];for(let j=0;j<group.length;j++)for(let i=out.length-1;i>=0;i--)if(near(group[j],out[i]))group.push(...out.splice(i,1));if(group.length>best.length)best=group}
-if(best.length>9){const avg=best.reduce((s,p)=>s+p.size,0)/best.length;
-best.sort((a,b)=>Math.abs(a.size-avg)-Math.abs(b.size-avg));best=best.slice(0,9)}
+// the face pointing at the camera has the biggest stickers; side faces look squashed
+best.sort((a,b)=>b.size-a.size);best.length=Math.min(9,best.length)
 return best}
+// Look twice (strict and loose "dark"), so shiny carbon stickers are found too
+function findBoth(px,w){const a=detectStickers(px,w,135);
+for(const s of detectStickers(px,w,175)){const o=a.find(o=>Math.hypot(o.x-s.x,o.y-s.y)<Math.min(o.size,s.size)*.6);if(!o)a.push(s);else if(o.k==='?')o.k=s.k}
+a.sort((p,q)=>q.size-p.size);a.length=Math.min(9,a.length);return a}
 // Lift dim pictures so colours read the same in weak light
 function brighten(px){const n=new Array(256).fill(0);let total=0;for(let i=0;i<px.length;i+=64){n[Math.max(px[i],px[i+1],px[i+2])]++;total++}
 let top=255,seen=0;while(top>0&&(seen+=n[top])<total*.05)top--;const gain=Math.min(2.5,235/(top||1));
 if(gain>1.3)for(let i=0;i<px.length;i+=4){px[i]*=gain;px[i+1]*=gain;px[i+2]*=gain}return px}
-function read(px,w,tips=[]){const s=detectStickers(brighten(px),w).filter(p=>!tips.some(([x,y])=>Math.hypot(x-p.x,y-p.y)<p.size*.65));if(s.length<6)return{cells:[],stickers:s};
+function read(px,w,tips=[]){const s=findBoth(brighten(px),w).filter(p=>!tips.some(([x,y])=>Math.hypot(x-p.x,y-p.y)<p.size*.65));if(s.length<6)return{cells:[],stickers:s};
 const pairs=[];for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){const dx=s[j].x-s[i].x,dy=s[j].y-s[i].y,len=Math.hypot(dx,dy);if(len)pairs.push({x:dx/len,y:dy/len,len})}
 pairs.sort((a,b)=>a.len-b.len);const edges=pairs.slice(0,12),first=edges[0];
 const second=edges.slice(1).reduce((best,p)=>Math.abs(p.x*first.x+p.y*first.y)<Math.abs(best.x*first.x+best.y*first.y)?p:best,edges[1]);
@@ -89,7 +101,7 @@ gridAnchor=grid.map(({x,y})=>({x,y}));
 return{cells:grid.map(p=>p.k),stickers:grid}}
 if(typeof document!=='undefined'){
 const $=i=>document.getElementById(i),cg=$('cam').getContext('2d',{willReadFrequently:true}),g=$('d3').getContext('2d'),v=$('v');
-let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.6,pitch=.5,t0=0,end=0,lost=0,busy=false,hands=null,lastSeen=[];
+let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.6,pitch=.5,t0=0,end=0,lost=0,busy=false,hands=null,lastSeen=[],hyps=[];
 const say=x=>$('s').textContent=x,show=(...a)=>['go','snap','ok','again'].forEach(i=>$(i).hidden=!a.includes(i));
 function ask(){mode='scan';shot=[];hold=0;lastSeen=[];gridAnchor=[];$('ed').innerHTML='';show('snap');say('Side '+(face+1)+' of 6: '+FACES[face][3]+'. Show the whole face to the camera; no grid target needed.')}
 function capture(c){shot=Array.from({length:9},(_,i)=>c[i]||'?');shot[4]=FACES[face][2];mode='check';show('ok','again');say('Grey squares are uncertain. Tap any wrong square to change it.');$('ed').innerHTML='';
@@ -101,7 +113,7 @@ $('snap').onclick=()=>capture(lastSeen);
 $('again').onclick=ask;
 $('ok').onclick=()=>{if(shot.includes('?'))return say('Fix the grey squares first.');scans[face]=shot;if(++face<6)return ask();
 const all=scans.flat();if(ORDER.slice(0,6).some(c=>all.filter(k=>k===c).length!==9)){face=0;ask();return say('Each colour needs exactly 9. Scan again, starting with green.')}
-cube=build(scans);mode='live';gridAnchor=[];$('ed').innerHTML='';show('go');say('Live. Keep white on top, point any face at the camera, and turn one layer at a time.')};
+cube=build(scans);hyps=[{cube,cost:0}];prev='';mode='live';gridAnchor=[];$('ed').innerHTML='';show('go');say('Live. Keep white on top, point any face at the camera, and turn one layer at a time.')};
 const fmt=ms=>(ms/1000).toFixed(2),times=[];
 function stop(){if(!t0)return;end=performance.now()-t0;t0=0;times.push(end);$('t').textContent=fmt(end);$('timer').textContent='Start timer';
 const l=times.slice(-5).sort((a,b)=>a-b).slice(1,4);$('h').textContent='Best '+fmt(Math.min(...times))+(times.length>4?'  Ao5 '+fmt((l[0]+l[1]+l[2])/3):'')}
@@ -121,9 +133,10 @@ const n=Math.min(v.videoWidth,v.videoHeight);cg.drawImage(v,(v.videoWidth-n)/2,(
 const detection=read(cg.getImageData(0,0,360,360).data,360,tips),seen=detection.cells;lastSeen=seen.slice();
 if(hands&&!busy){busy=true;hands.send({image:$('cam')}).catch(()=>{}).finally(()=>busy=false)}
 if(mode==='scan'){const key=seen.join(),known=seen.length===9&&seen.every(k=>'WYGBRO'.includes(k));hold=key===prev&&known&&seen[4]===FACES[face][2]?hold+1:0;prev=key;if(hold>30)capture(seen)}
-if(mode==='live'&&!anim){const r=match(cube,seen);if(r.move){hold=r.move===prev?hold+1:1;prev=r.move;
-if(hold>=6){anim={m:r.move,from:cube,at:now};cube=turn(cube,r.move);hold=0;say('Turned '+r.move);if(t0&&solved(cube))stop()}}else hold=0;
-if(!r.lost)lost=now;else if(now-lost>2000)say('I lost track. Show a full face to the camera, with white on top.')}
+if(mode==='live'&&!anim){const view=seen.join();hold=view===prev?hold+1:0;prev=view;
+if(hold===4){const next=track(hyps,seen);if(next){hyps=next;lost=now;const best=next[0];
+if(key(best.cube)!==key(cube)){const m=best.moves;if(m.length===1&&key(turn(cube,m[0]))===key(best.cube))anim={m:m[0],from:cube,at:now};cube=best.cube;say('Turned '+(m.join(' ')||'(corrected)'));if(t0&&solved(cube))stop()}}}
+if(lost&&now-lost>3000)say('Not sure. Show another face, or tap Start scan.')}
 cg.lineWidth=3;cg.font='bold 14px system-ui';cg.textAlign='center';cg.textBaseline='middle';
 detection.stickers.forEach((q,i)=>{cg.beginPath();cg.arc(q.x,q.y,Math.max(7,q.size*.58),0,Math.PI*2);cg.strokeStyle=HEX[q.k];cg.stroke();cg.fillStyle='#111';cg.fillText(String(i+1),q.x,q.y)});
 cg.fillStyle='#0ff';tips.forEach(([x,y])=>cg.fillRect(x-4,y-4,8,8))}
