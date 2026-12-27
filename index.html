@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live cube</title>
 <style>
 body{margin:auto;max-width:420px;padding:10px;font:16px/1.4 system-ui,sans-serif;background:#1d2b3a;color:#fff;text-align:center}
-canvas{width:100%;max-width:340px;touch-action:none}#cam{transform:scaleX(-1);background:#000}
+canvas{width:100%;max-width:340px;touch-action:none}#cam{background:#000}
 button{font:inherit;padding:12px 14px;margin:4px;border:0;border-radius:6px;background:#fff;color:#1d2b3a}
 #t{font:56px monospace;user-select:none}#ed{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px}.f{display:grid;grid-template-columns:repeat(3,24px);gap:2px;direction:rtl}
 .f button{width:24px;height:24px;margin:0;padding:0;border:1px solid #fff}[hidden]{display:none!important}
@@ -114,7 +114,7 @@ b.onclick=()=>{if(i===4||mode!=='scan')return;x[i]=ORDER[(ORDER.indexOf(x[i])+1)
 function check(){const left=[...'GRBOWY'].filter(c=>!faces[c]);if(left.length)return say('Got '+(6-left.length)+' of 6. Keep rotating. Still need '+left.map(c=>NAMES[c]).join(', ')+'.');
 const c=solveScan(faces);if(!c)return say('One side was misread. Keep showing the sides, or tap a wrong square.');
 cube=c;hyps=[{cube,cost:0}];mode='live';buf=[];view='';say('Ready. Turn slowly and show the sides.')}
-$('go').onclick=async()=>{try{if(!v.srcObject){v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',frameRate:{ideal:30},width:{ideal:960},height:{ideal:720}}});await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
+$('go').onclick=async()=>{try{if(!v.srcObject){v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',frameRate:{ideal:30},width:{ideal:960},height:{ideal:720}}});await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
 if(window.Hands&&!hands){hands=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:0});
 hands.onResults(r=>tips=(r.multiHandLandmarks||[]).flatMap(h=>[4,8,12,16,20].map(i=>[h[i].x*360,h[i].y*360])))}
 mode='scan';faces={};buf=[];roi=null;lastSeen=[];paint();$('go').textContent='Scan again';say('Rotate the whole cube so each side faces the camera. Don’t turn layers yet.')};
