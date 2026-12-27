@@ -3,7 +3,7 @@
 body{margin:auto;max-width:420px;padding:10px;font:16px/1.4 system-ui,sans-serif;background:#1d2b3a;color:#fff;text-align:center}
 canvas{width:100%;max-width:340px;touch-action:none}#cam{transform:scaleX(-1);background:#000}
 button{font:inherit;padding:12px 14px;margin:4px;border:0;border-radius:6px;background:#fff;color:#1d2b3a}
-#t{font:56px monospace;user-select:none}#ed{display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center}
+#t{font:56px monospace;user-select:none}#ed{display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center;direction:rtl}
 #ed button{height:64px;margin:0;border:2px solid #fff}[hidden]{display:none!important}
 </style></head><body>
 <p id="s" aria-live="polite">Tap Start scan.</p>
@@ -66,7 +66,11 @@ let best=[];while(out.length){const seed=out.pop(),group=[seed];for(let j=0;j<gr
 if(best.length>9){const avg=best.reduce((s,p)=>s+p.size,0)/best.length;
 best.sort((a,b)=>Math.abs(a.size-avg)-Math.abs(b.size-avg));best=best.slice(0,9)}
 return best}
-function read(px,w,tips=[]){const s=detectStickers(px,w).filter(p=>!tips.some(([x,y])=>Math.hypot(x-p.x,y-p.y)<p.size*.65));if(s.length<6)return{cells:[],stickers:s};
+// Lift dim pictures so colours read the same in weak light
+function brighten(px){const n=new Array(256).fill(0);let total=0;for(let i=0;i<px.length;i+=64){n[Math.max(px[i],px[i+1],px[i+2])]++;total++}
+let top=255,seen=0;while(top>0&&(seen+=n[top])<total*.05)top--;const gain=Math.min(2.5,235/(top||1));
+if(gain>1.3)for(let i=0;i<px.length;i+=4){px[i]*=gain;px[i+1]*=gain;px[i+2]*=gain}return px}
+function read(px,w,tips=[]){const s=detectStickers(brighten(px),w).filter(p=>!tips.some(([x,y])=>Math.hypot(x-p.x,y-p.y)<p.size*.65));if(s.length<6)return{cells:[],stickers:s};
 const pairs=[];for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++){const dx=s[j].x-s[i].x,dy=s[j].y-s[i].y,len=Math.hypot(dx,dy);if(len)pairs.push({x:dx/len,y:dy/len,len})}
 pairs.sort((a,b)=>a.len-b.len);const edges=pairs.slice(0,12),first=edges[0];
 const second=edges.slice(1).reduce((best,p)=>Math.abs(p.x*first.x+p.y*first.y)<Math.abs(best.x*first.x+best.y*first.y)?p:best,edges[1]);
