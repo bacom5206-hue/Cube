@@ -25,9 +25,10 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 function rot(v,k,a){const c=Math.cos(a),s=Math.sin(a),x=cross(k,v),d=dot(k,v)*(1-c);return v.map((q,i)=>q*c+x[i]*s+k[i]*d)}
 function build(cols){const out=[];FACES.forEach(([n,u,col],f)=>{const r=cross(u,n);for(let i=0;i<9;i++){const p=n.map((q,a)=>q+r[a]*(i%3-1)+u[a]*(1-(i/3|0)));out.push({p,n,c:cols?cols[f][i]:col})}});return out}
 const MOVES={};'GRBOWY'.split('').forEach((c,f)=>{const k='FRBLUD'[f],n=FACES[f][0];MOVES[k]=[n,-Math.PI/2];MOVES[k+"'"]=[n,Math.PI/2]});
-const turn=(cube,m)=>{const[n,a]=MOVES[m],R=v=>rot(v,n,a).map(Math.round);return cube.map(q=>dot(q.p,n)===1?{p:R(q.p),n:R(q.n),c:q.c}:q)};
-const front=(cube,f=0)=>{const[n,u]=FACES[f],r=cross(u,n);return cube.filter(q=>dot(q.n,n)===1)
-.sort((a,b)=>dot(b.p,u)-dot(a.p,u)||dot(a.p,r)-dot(b.p,r)).map(q=>q.c)};
+const sid=q=>(q.p[0]+1)*54+(q.p[1]+1)*18+(q.p[2]+1)*6+(q.n[0]?0:q.n[1]?2:4)+(q.n[0]+q.n[1]+q.n[2]>0),TURNS={};
+const turn=(cube,m)=>{const[n,a]=MOVES[m],T=TURNS[m]||=[];return cube.map(q=>{if(dot(q.p,n)!==1)return q;const t=T[sid(q)]||=[rot(q.p,n,a).map(Math.round),rot(q.n,n,a).map(Math.round)];return{p:t[0],n:t[1],c:q.c}})};
+let SLOTS;
+const front=(cube,f=0)=>{SLOTS||=FACES.map(([n,u])=>{const r=cross(u,n);return build().filter(q=>dot(q.n,n)===1).sort((a,b)=>dot(b.p,u)-dot(a.p,u)||dot(a.p,r)-dot(b.p,r)).map(sid)});const a=Array(162);for(const q of cube)a[sid(q)]=q.c;return SLOTS[f].map(i=>a[i])};
 const solved=cube=>FACES.every(([n])=>new Set(cube.filter(q=>dot(q.n,n)===1).map(q=>q.c)).size===1);
 // Match whichever center face is currently in view, not only the green face.
 function match(cube,seen){const n=seen.filter(k=>k&&k!=='?').length;if(n<6)return{};
@@ -36,7 +37,7 @@ const score=c=>front(c,f).filter((k,i)=>seen[i]===k).length;
 if(score(cube)>=n-1)return{same:true};const a=Object.keys(MOVES).map(m=>[score(turn(cube,m)),m]).sort((p,q)=>q[0]-p[0]);
 return a[0][0]>=n-1&&a[0][0]>a[1][0]?{move:a[0][1]}:{lost:true}}
 // Keep every likely move history (0, 1 or 2 new turns) and drop the ones the camera contradicts
-const key=c=>{const a=Array(162);for(const q of c)a[(q.p[0]+1)*54+(q.p[1]+1)*18+(q.p[2]+1)*6+(q.n[0]?0:q.n[1]?2:4)+(q.n[0]+q.n[1]+q.n[2]>0)]=q.c;return a.join('')};
+const key=c=>{const a=Array(162);for(const q of c)a[sid(q)]=q.c;return a.join('')};
 function track(hyps,seen){const f=FACES.findIndex(([,,c])=>c===seen[4]),n=seen.filter(k=>k&&k!=='?').length;if(f<0||n<7)return null;const views=[0,1,2,3].map(k=>turns(seen,k));
 const found=new Map(),names=Object.keys(MOVES);
 const test=(cube,cost,moves)=>{const own=front(cube,f);let miss=9,k=0;views.forEach((w,j)=>{const m=n-own.filter((c,i)=>w[i]===c).length;if(m<miss){miss=m;k=j}});if(miss>1)return;const total=cost+moves.length+miss*3,id=key(cube),old=found.get(id);if(!old||total<old.cost)found.set(id,{cube,cost:total,moves,k})};
@@ -85,7 +86,7 @@ return{cells,stickers:pts.filter(Boolean)}}
 const turns=(g,k)=>{for(;k>0;k--)g=[6,3,0,7,4,1,8,5,2].map(i=>g[i]);return g};
 // Vote over recent frames so one bad frame can't flip a colour
 let buf=[];
-const vote=()=>[...Array(9)].map((_,i)=>{const n={};for(const r of buf)if(r[i])n[r[i]]=(n[r[i]]||0)+1;const k=Object.keys(n).sort((a,b)=>n[b]-n[a])[0];return k&&n[k]>=3&&n[k]>=buf.length*.4?k:null});
+const vote=()=>[...Array(9)].map((_,i)=>{const n={};for(const r of buf)if(r[i])n[r[i]]=(n[r[i]]||0)+1;const k=Object.keys(n).sort((a,b)=>n[b]-n[a])[0];return k&&n[k]>=3&&n[k]>=buf.length*.6?k:null});
 function steady(cells){if(cells.length!==9||!cells[4])return null;
 if(buf.length&&(buf[0][4]!==cells[4]||vote().filter((k,i)=>k&&cells[i]&&k!==cells[i]).length>2))buf=[];
 buf.push(cells);if(buf.length>10)buf.shift();return buf.length<5?null:vote()}
@@ -106,17 +107,17 @@ const $=i=>document.getElementById(i),cg=$('cam').getContext('2d',{willReadFrequ
 let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.45,pitch=.4,t0=0,end=0,lost=0,busy=false,hands=null,lastSeen=[],hyps=[];
 const say=x=>{if($('s').textContent!==x)$('s').textContent=x};
 const NAMES={G:'green',R:'red',B:'blue',O:'orange',W:'white',Y:'yellow'};
-const work=document.createElement('canvas');work.width=work.height=360;const wg=work.getContext('2d',{willReadFrequently:true});
+const work=document.createElement('canvas');work.width=work.height=288;const wg=work.getContext('2d',{willReadFrequently:true});
 let faces={},roi=null,miss=0,vt=-1,view='',basis=[[1,0,0],[0,1,0],[0,0,1]],target=basis;
 function paint(){$('ed').innerHTML='';for(const[c,x]of Object.entries(faces)){const d=document.createElement('div');d.className='f';x.forEach((k,i)=>{const b=document.createElement('button');b.style.background=HEX[k];b.setAttribute('aria-label',NAMES[c]+' side, square '+(i+1)+': '+NAMES[k]);
 b.onclick=()=>{if(i===4||mode!=='scan')return;x[i]=ORDER[(ORDER.indexOf(x[i])+1)%6];paint();check()};d.appendChild(b)});$('ed').appendChild(d)}}
 function check(){const left=[...'GRBOWY'].filter(c=>!faces[c]);if(left.length)return say('Got '+(6-left.length)+' of 6. Keep rotating. Still need '+left.map(c=>NAMES[c]).join(', ')+'.');
 const c=solveScan(faces);if(!c)return say('One side was misread. Keep showing the sides, or tap a wrong square.');
 cube=c;hyps=[{cube,cost:0}];mode='live';buf=[];view='';say('Ready. Turn slowly and show the sides.')}
-$('go').onclick=async()=>{try{if(!v.srcObject){v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',frameRate:{ideal:60},width:{ideal:1280},height:{ideal:960}}});await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
+$('go').onclick=async()=>{try{if(!v.srcObject){v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',frameRate:{ideal:30},width:{ideal:960},height:{ideal:720}}});await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
 if(window.Hands&&!hands){hands=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:0});
 hands.onResults(r=>tips=(r.multiHandLandmarks||[]).flatMap(h=>[4,8,12,16,20].map(i=>[h[i].x*360,h[i].y*360])))}
-mode='scan';faces={};buf=[];roi=null;paint();$('go').textContent='Scan again';say('Rotate the whole cube so each side faces the camera. Don’t turn layers yet.')};
+mode='scan';faces={};buf=[];roi=null;lastSeen=[];paint();$('go').textContent='Scan again';say('Rotate the whole cube so each side faces the camera. Don’t turn layers yet.')};
 const fmt=ms=>(ms/1000).toFixed(2),times=[];
 function stop(){if(!t0)return;end=performance.now()-t0;t0=0;times.push(end);$('t').textContent=fmt(end);$('timer').textContent='Start timer';
 const l=times.slice(-5).sort((a,b)=>a-b).slice(1,4);$('h').textContent='Best '+fmt(Math.min(...times))+(times.length>4?'  Ao5 '+fmt((l[0]+l[1]+l[2])/3):'')}
@@ -134,18 +135,28 @@ g.clearRect(0,0,360,330);for(const q of quads)for(const[pts,fill]of[[q.o,'#000']
 if(a===1)anim=null}
 // Turn the 3D cube the same way you hold yours
 const orient=(f,k)=>{const[n,u]=FACES[f];let R=cross(u,n),U=u;for(;k>0;k--)[R,U]=[U.map(q=>-q),R];return[R,U,n]};
-function loop(now){requestAnimationFrame(loop);draw(now);if(t0)$('t').textContent=fmt(now-t0);if(!v.videoWidth||v.currentTime===vt)return;vt=v.currentTime;
-const n=Math.min(v.videoWidth,v.videoHeight),sx=(v.videoWidth-n)/2,sy=(v.videoHeight-n)/2,[ox,oy,os]=roi||[sx,sy,n];
-cg.drawImage(v,sx,sy,n,n,0,0,360,360);if(hands&&!busy){busy=true;hands.send({image:$('cam')}).catch(()=>{}).finally(()=>busy=false)}
-wg.drawImage(v,ox,oy,os,os,0,0,360,360);
-const det=read(wg.getImageData(0,0,360,360).data,360,tips.map(([x,y])=>[(x*n/360+sx-ox)*360/os,(y*n/360+sy-oy)*360/os]));
+let reading=false,job=null,handsAt=0,drawn='',drawnCube=null;
+const eye=new Worker(URL.createObjectURL(new Blob([[ringK,findSquares,brighten,fit,read].join('\n')+';onmessage=e=>postMessage(read(e.data.px,288,e.data.tips))'],{type:'text/javascript'})));
+eye.onerror=()=>say('Camera reader failed. Reload the page.');
+eye.onmessage=({data:det})=>{reading=false;const{ox,oy,os,n,sx,sy,mode:was}=job;if(was!==mode)return;
 // zoom in on the cube for the next frame
-if(det.cells.length){miss=0;const q=det.stickers,avg=k=>q.reduce((t,p)=>t+p[k],0)/q.length,S=Math.min(n,Math.max(n*.35,avg('size')*os/360*6.5));
-const want=[Math.max(0,Math.min(v.videoWidth-S,ox+avg('x')*os/360-S/2)),Math.max(0,Math.min(v.videoHeight-S,oy+avg('y')*os/360-S/2)),S];roi=roi?roi.map((a,i)=>a+(want[i]-a)*.3):want}else if(++miss>8)roi=null;
+if(det.cells.length){miss=0;const q=det.stickers,avg=k=>q.reduce((t,p)=>t+p[k],0)/q.length,S=Math.min(n,Math.max(n*.35,avg('size')*os/288*6.5));
+const want=[Math.max(0,Math.min(v.videoWidth-S,ox+avg('x')*os/288-S/2)),Math.max(0,Math.min(v.videoHeight-S,oy+avg('y')*os/288-S/2)),S];roi=roi?roi.map((a,i)=>a+(want[i]-a)*.3):want}else if(++miss>8)roi=null;
 const face=steady(det.cells),known=face?face.filter(Boolean).length:0;
 if(mode==='scan'&&known===9){const old=faces[face[4]];if(!old||![0,1,2,3].some(k=>turns(old,k)+''===face+'')){faces[face[4]]=face;paint();check()}}
 else if(mode==='live'&&!anim&&known>=7&&face+''!==view){view=face+'';const next=track(hyps,face);if(!next)say('Not sure yet. Show another side.');else{hyps=next;const best=next[0],m=best.moves;
-target=orient(FACES.findIndex(F=>F[2]===face[4]),best.k);if(key(best.cube)!==key(cube)){if(m.length===1&&key(turn(cube,m[0]))===key(best.cube))anim={m:m[0],from:cube,at:now};cube=best.cube;say('Turned '+(m.join(' ')||'(corrected)'));if(t0&&solved(cube))stop()}}}
-cg.lineWidth=2;for(const p of det.stickers){cg.beginPath();cg.arc((ox+p.x*os/360-sx)*360/n,(oy+p.y*os/360-sy)*360/n,p.size*os/n*.55,0,Math.PI*2);cg.strokeStyle=HEX[(face&&det.cells.length&&face[p.i])||p.k];cg.stroke()}}
+target=orient(FACES.findIndex(F=>F[2]===face[4]),best.k);if(key(best.cube)!==key(cube)){if(m.length===1&&key(turn(cube,m[0]))===key(best.cube))anim={m:m[0],from:cube,at:performance.now()};cube=best.cube;say('Turned '+(m.join(' ')||'(corrected)'));if(t0&&solved(cube))stop()}}}
+lastSeen=det.stickers.map(p=>[(ox+p.x*os/288-sx)*360/n,(oy+p.y*os/288-sy)*360/n,p.size*os/n*360/288*.55,HEX[(face&&det.cells.length&&face[p.i])||p.k]])};
+function loop(now){requestAnimationFrame(loop);
+const sig=basis.flat().map(q=>q.toFixed(3))+','+yaw+','+pitch;if(anim||sig!==drawn||cube!==drawnCube){drawn=sig;drawnCube=cube;draw(now)}
+if(t0)$('t').textContent=fmt(now-t0);if(document.hidden||!v.videoWidth||v.currentTime===vt)return;vt=v.currentTime;
+const n=Math.min(v.videoWidth,v.videoHeight),sx=(v.videoWidth-n)/2,sy=(v.videoHeight-n)/2;
+cg.drawImage(v,sx,sy,n,n,0,0,360,360);
+// hand detection is slow, so run it about 8 times a second
+if(hands&&!busy&&now-handsAt>120){busy=true;handsAt=now;hands.send({image:$('cam')}).catch(()=>{}).finally(()=>busy=false)}
+if(!reading){reading=true;const[ox,oy,os]=roi||[sx,sy,n];job={ox,oy,os,n,sx,sy,mode};
+wg.drawImage(v,ox,oy,os,os,0,0,288,288);const px=wg.getImageData(0,0,288,288).data;
+eye.postMessage({px,tips:tips.map(([x,y])=>[(x*n/360+sx-ox)*288/os,(y*n/360+sy-oy)*288/os])},[px.buffer])}
+cg.lineWidth=2;for(const[x,y,r,c]of lastSeen){cg.beginPath();cg.arc(x,y,r,0,Math.PI*2);cg.strokeStyle=c;cg.stroke()}}
 requestAnimationFrame(loop)}
 </script></body></html>
