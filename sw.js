@@ -1,4 +1,4 @@
-const N='cube-v19';
+const N='cube-v20';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(N).then(c=>c.addAll(['./','index.html'])))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('cube-')&&x!==N).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 // Open the saved copy at once, then refresh it for next time
