@@ -1,21 +1,19 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live cube</title>
 <style>
 body{margin:auto;max-width:420px;padding:10px;font:16px/1.4 system-ui,sans-serif;background:#1d2b3a;color:#fff;text-align:center}
-canvas{width:100%;max-width:340px;touch-action:none}#cam{background:#000}
+canvas{width:100%;max-width:340px;touch-action:none}#view{position:relative;max-width:340px;aspect-ratio:1;margin:auto;background:#000}#view>*{position:absolute;inset:0;width:100%;height:100%}#v{object-fit:cover}
 button{font:inherit;padding:12px 14px;margin:4px;border:0;border-radius:6px;background:#fff;color:#1d2b3a}
 #t{font:56px monospace;user-select:none}#ed{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px}.f{display:grid;grid-template-columns:repeat(3,24px);gap:2px;direction:rtl}
 .f button{width:24px;height:24px;margin:0;padding:0;border:1px solid #fff}[hidden]{display:none!important}
 </style></head><body>
-<p id="s" aria-live="polite">Tap Start scan. (v20)</p>
-<canvas id="cam" width="360" height="360"></canvas>
+<p id="s" aria-live="polite">Tap Start scan. (v21)</p>
+<div id="view"><video id="v" playsinline muted></video><canvas id="cam" width="360" height="360"></canvas></div>
 <div id="ed"></div>
 <div><button id="go">Start scan</button></div>
 <canvas id="d3" width="360" height="330" aria-label="3D cube, drag to rotate"></canvas>
 <div id="t">0.00</div>
 <button id="timer">Start timer</button><button id="mix">New scramble</button>
 <p id="x"></p><p id="h"></p>
-<video id="v" playsinline muted style="position:absolute;width:1px;opacity:0"></video>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
 <script>
 const HEX={W:'#fff',Y:'#ffd500',G:'#009e60',B:'#0051ba',R:'#c41e3a',O:'#ff7a00','?':'#777'},ORDER=Object.keys(HEX);
 // face: normal, up, centre colour, how to hold it
@@ -103,7 +101,7 @@ const par=a=>a.reduce((t,x,i)=>t+a.slice(i+1).filter(y=>y<x).length,0)%2;return 
 function solveScan(faces){const g=FACES.map(F=>faces[F[2]]),all=g.flat();if([...'GRBOWY'].some(c=>all.filter(k=>k===c).length!==9))return null;
 let best=null,cost=99;for(let r=0;r<4096;r++){const ks=g.map((_,f)=>r>>2*f&3),c=ks.filter(Boolean).length;if(c>=cost)continue;const cube=build(g.map((x,f)=>turns(x,ks[f])));if(valid(cube)){best=cube;cost=c}}return best}
 if(typeof document!=='undefined'){
-const $=i=>document.getElementById(i),cg=$('cam').getContext('2d',{willReadFrequently:true}),g=$('d3').getContext('2d'),v=$('v');
+const $=i=>document.getElementById(i),cg=$('cam').getContext('2d'),g=$('d3').getContext('2d'),v=$('v');
 let cube=build(),mode='idle',face=0,scans=[],shot=[],prev='',hold=0,tips=[],anim=null,yaw=-.45,pitch=.4,t0=0,end=0,lost=0,busy=false,hands=null,lastSeen=[],hyps=[];
 const say=x=>{if($('s').textContent!==x)$('s').textContent=x};
 const NAMES={G:'green',R:'red',B:'blue',O:'orange',W:'white',Y:'yellow'};
@@ -117,10 +115,8 @@ cube=c;hyps=[{cube,cost:0}];mode='live';buf=[];view='';say('Ready. Turn slowly a
 $('go').onclick=async()=>{try{if(!v.srcObject){const cam=(w,h,fps,f={exact:'environment'})=>navigator.mediaDevices.getUserMedia({video:{facingMode:f,width:{ideal:w},height:{ideal:h},frameRate:fps}});
 // 60 fps matters most: try 1080p, then 720p, then any size, then settle for less
 const fast={min:50,ideal:60};
-v.srcObject=await cam(1920,1080,fast).catch(()=>cam(1280,720,fast)).catch(()=>cam(640,480,fast)).catch(()=>cam(1920,1080,{ideal:60})).catch(()=>cam(1920,1080,{ideal:60},'environment'));
+v.srcObject=await cam(1280,720,fast).catch(()=>cam(640,480,fast)).catch(()=>cam(1280,720,{ideal:60})).catch(()=>cam(1280,720,{ideal:60},'environment'));
 await v.play()}}catch(e){return say('Allow the camera, then tap Start scan again.')}
-if(window.Hands&&!hands){hands=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});hands.setOptions({maxNumHands:2,modelComplexity:0});
-hands.onResults(r=>tips=(r.multiHandLandmarks||[]).flatMap(h=>[4,8,12,16,20].map(i=>[h[i].x*360,h[i].y*360])))}
 mode='scan';faces={};buf=[];roi=null;lastSeen=[];paint();$('go').textContent='Scan again';const q=v.srcObject.getVideoTracks()[0].getSettings();say('Camera '+q.width+'×'+q.height+' at '+Math.round(q.frameRate)+' fps. Show each side; don’t turn layers yet.')};
 const fmt=ms=>(ms/1000).toFixed(2),times=[];
 function stop(){if(!t0)return;end=performance.now()-t0;t0=0;times.push(end);$('t').textContent=fmt(end);$('timer').textContent='Start timer';
@@ -139,7 +135,7 @@ g.clearRect(0,0,360,330);for(const q of quads)for(const[pts,fill]of[[q.o,'#000']
 if(a===1)anim=null}
 // Turn the 3D cube the same way you hold yours
 const orient=(f,k)=>{const[n,u]=FACES[f];let R=cross(u,n),U=u;for(;k>0;k--)[R,U]=[U.map(q=>-q),R];return[R,U,n]};
-let reading=false,job=null,handsAt=0,drawn='',drawnCube=null;
+let reading=false,job=null,readAt=0,drawn='',drawnCube=null;
 const eye=new Worker(URL.createObjectURL(new Blob([[ringK,findSquares,brighten,fit,read].join('\n')+';onmessage=e=>postMessage(read(e.data.px,288,e.data.tips))'],{type:'text/javascript'})));
 eye.onerror=()=>say('Camera reader failed. Reload the page.');
 eye.onmessage=({data:det})=>{reading=false;const{ox,oy,os,n,sx,sy,mode:was}=job;if(was!==mode)return;
@@ -155,12 +151,9 @@ function loop(now){requestAnimationFrame(loop);
 const sig=basis.flat().map(q=>q.toFixed(3))+','+yaw+','+pitch;if(anim||sig!==drawn||cube!==drawnCube){drawn=sig;drawnCube=cube;draw(now)}
 if(t0)$('t').textContent=fmt(now-t0);if(document.hidden||!v.videoWidth||v.currentTime===vt)return;vt=v.currentTime;
 const n=Math.min(v.videoWidth,v.videoHeight),sx=(v.videoWidth-n)/2,sy=(v.videoHeight-n)/2;
-cg.drawImage(v,sx,sy,n,n,0,0,360,360);
-// hand detection is slow, so run it about 8 times a second
-if(hands&&!busy&&now-handsAt>120){busy=true;handsAt=now;hands.send({image:$('cam')}).catch(()=>{}).finally(()=>busy=false)}
-if(!reading){reading=true;const[ox,oy,os]=roi||[sx,sy,n];job={ox,oy,os,n,sx,sy,mode};
+if(!reading&&now-readAt>100){readAt=now;reading=true;const[ox,oy,os]=roi||[sx,sy,n];job={ox,oy,os,n,sx,sy,mode};
 wg.drawImage(v,ox,oy,os,os,0,0,288,288);const px=wg.getImageData(0,0,288,288).data;
 eye.postMessage({px,tips:tips.map(([x,y])=>[(x*n/360+sx-ox)*288/os,(y*n/360+sy-oy)*288/os])},[px.buffer])}
-cg.lineWidth=2;for(const[x,y,r,c]of lastSeen){cg.beginPath();cg.arc(x,y,r,0,Math.PI*2);cg.strokeStyle=c;cg.stroke()}}
+cg.clearRect(0,0,360,360);cg.lineWidth=2;for(const[x,y,r,c]of lastSeen){cg.beginPath();cg.arc(x,y,r,0,Math.PI*2);cg.strokeStyle=c;cg.stroke()}}
 requestAnimationFrame(loop)}
 </script></body></html>
